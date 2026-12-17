@@ -1,0 +1,320 @@
+# Config-driven menus for ROCKNIX EmulationStation: proposal
+
+Status: draft for review. Nothing is implemented yet.
+Based on: `ROCKNIX/emulationstation-next` master `566b1c8` and `ROCKNIX/distribution` next `3f79917a74` (both 2026-12-17).
+
+## 1. Goal
+
+Move the ROCKNIX menus out of `es-app/src/guis/GuiMenu.cpp` and into config files that ship with the distro. Changing a menu should be a distro PR, not an ES change plus a package bump. ES provides a small, fixed set of primitives (row types, a way to read and write a value, a way to run a command, a visibility condition). The distro provides the config and the scripts behind it. Compile-time `#ifdef`s for ROCKNIX and its devices become runtime conditions in that config. Other packages and users can drop in extra menu files, which works as a plugin mechanism.
+
+## 2. What is there today
+
+`GuiMenu.cpp` is 7,226 lines with 81 `#if` blocks. I catalogued every row that is compiled in a ROCKNIX build. The full tables are in `inventory/part1.md` to `part4.md`, with one row per menu entry: widget, storage key, where its options come from, what it runs on change, visibility condition, and line number.
+
+| | Rows | Share |
+|---|---|---|
+| Can be expressed with the primitives below, no other changes | ~239 | 66% |
+| Same, after a small rootfs script change | ~44 | 12% |
+| Need ES internals (C++), referenced from config by name | ~79 | 22% |
+| **Total ROCKNIX rows** | **~362** | |
+
+These counts are hand tallies and approximate. Group headers count as rows. The C++ ones include submenu links to menus that move to config later, so the share that stays in C++ ends up smaller than 22%.
+
+Pieces of an API already exist, but each covers only part of the job:
+
+- **`GuiSettings::addSwitch` / `addOptionList`** bind a widget to a `SystemConf` or `Settings` key. Only about 40 of the ~180 switches and lists use them. The rest hand-write the same widget, load, save-lambda pattern.
+- **`es_features.cfg` (`CustomFeatures.cpp`)** builds rows from XML and already merges extra `es_features_*.cfg` files. It only writes `SystemConf` keys with a per-emulator/system/game prefix, though. It has no conditions, no commands, no action rows and no way to place rows. It is the right model for per-game options but can't drive system menus as is. See `inventory/part3.md` §"Existing es_features mechanism".
+- **`ApiSystem::isScriptingSupported(X)`** is a check that `/usr/bin/<script>` exists.
+- **`DEVICE_*` env vars**, set by `quirks/` and exported by `quirks/profile.d/999-export`, already replace most device `#ifdef`s. About 20 are read in `GuiMenu.cpp`. 11 device-macro `#if`s are left.
+
+The same handful of patterns repeat across all ~360 rows:
+
+1. Switch or list bound to a key, optionally running a command on change (most rows).
+2. The same, but the current value comes from a script, not a key (device-switch, gpudriver, usbgadget, dtb overlays, zram).
+3. Action row: confirm, then run a command, optionally reboot or show the result (all of Reset, Quit, eject, support file).
+4. Two or more rows saved by one command (keyboard layout+variant, zram size+algorithm).
+5. A toggle that rebuilds the menu so dependent rows appear or disappear (Wi-Fi, local play, zram, torrent updates).
+6. A link to a submenu.
+7. Something ES-internal: theme reloads, Wi-Fi scanning, controller config, scraper.
+
+## 3. Design principles
+
+- **ES knows primitives, not scripts.** No ROCKNIX script name stays in ES code once a menu is ported.
+- **The distro owns behaviour.** Conditions, commands, option lists and labels live in the config and the scripts it calls.
+- **Few primitives.** If something needs a new attribute, first check whether a script change makes it unnecessary.
+- **Fail soft.** A broken or unknown entry is logged with file and line, then skipped. The rest of the menu still works. A broken plugin file can't take the menu down.
+- **Behaviour-identical migration.** Each ported menu should look and act exactly like the C++ it replaces, bugs included, unless we decide otherwise (§10).
+- **No flag day.** If no menu config is found, ES uses its current C++ menus, so the ES and distro PRs can merge independently.
+
+## 4. Files and loading
+
+- **Format:** XML, parsed with the pugixml that ES already links. This matches `es_features.cfg` and `es_systems.cfg`, and the distro build already edits ES XML with `xmlstarlet`.
+- **Distro menus:** `<ES system dir>/menus.d/*.xml`, read-only, replaced on update. Device quirks or other packages can add files here, for example `50-sm8250.xml` or `80-portmaster.xml`.
+- **User menus:** `<ES user dir>/menus.d/*.xml`, loaded after the distro files so users can override or add entries.
+- **Load order:** within a directory, files load in filename order. All menus are loaded once at startup. Values, options and conditions are evaluated each time a menu opens.
+- **Checking without a device:** `emulationstation --check-menus [dir]` parses everything, reports errors and prints the resulting tree without starting the UI. This is meant for distro CI and for plugin authors on a PC.
+
+### Merging
+
+- Every entry can have an `id`. Ids are global.
+- A `<menu id="x">` that already exists is not redefined. Its children are merged into the existing menu.
+- A child whose `id` already exists replaces that entry in place. A new child goes at the end, or where `before="id"` / `after="id"` says.
+- `<remove id="x"/>` removes an entry.
+
+## 5. Primitives
+
+Ten elements:
+
+| Element | What it is |
+|---|---|
+| `<menu id title>` | A screen. `id="main"` is the root. |
+| `<group label>` | Section header with children. Hidden automatically when no child is visible. Can also carry a shared `apply` (§5.4). |
+| `<submenu label menu="id">` | Row that opens another menu. Children can also be written inline. |
+| `<switch>` | On/off. |
+| `<list>` | One choice from options. |
+| `<slider>` | Number in a range. |
+| `<text>` | Free text input. `password="true"` masks it. |
+| `<action>` | Row that runs something when pressed. |
+| `<info>` | Read-only value, such as the IP address or version. |
+| `<builtin name>` | Inserts a row, rows or submenu that ES implements in C++ (§7). |
+
+Every element can take `id`, `label`, `description`, `if` (§5.3) and `icon` (main menu only).
+
+### 5.1 Values (`switch`, `list`, `slider`, `text`)
+
+| Attribute | Meaning |
+|---|---|
+| `key="system.gpuperf"` | Where the value is stored. `SystemConf` by default. Add `store="es"` for `es_settings.cfg`. |
+| `get="cmd"` | Read the current value from the first line of the command's stdout instead of a key. If both are given, the value comes from `get` and is still stored in `key`. |
+| `default="x"` | Value when nothing is stored or `get` prints nothing. |
+| `on="1" off="0"` | Switch encoding. Default is `1`/`0`. |
+| `min max step unit scale` | Slider. `scale="60"` displays minutes and stores seconds. |
+| `<option value="x" label="X"/>` | Static list options. |
+| `options="cmd"` | List options from a script (§5.5). Static `<option>`s are placed first, for entries like "NONE" or "DEFAULT". |
+| `keep-current="true"` | If the stored value isn't among the options, add it rather than silently selecting the first option. Today this is done by hand in about 10 places. |
+
+### 5.2 Applying a change
+
+| Attribute | Meaning |
+|---|---|
+| `apply="cmd"` | Command run when the value changed. `{value}` is the new value. |
+| `apply-on="cmd"` / `apply-off="cmd"` | Switch only: a different command for each direction. This avoids rewriting every `enable`/`disable` script. |
+| `when="close"` | Default. Applied when the menu closes, and only if the value changed. |
+| `when="change"` | Applied immediately when the widget changes, as most switches do today. |
+| `reload="true"` | Apply immediately, then rebuild the menu with the cursor on the same row. Dependent rows reappear or disappear via `if`. |
+| `confirm="text"` | Yes/no box before applying. On "no" the change is reverted. |
+| `reboot="notice"` | Show "REBOOT REQUIRED" once when the menu closes. |
+| `reboot="prompt"` | Show the "reboot now / later" box after applying. |
+| `show-output="true"` | Show the command's stdout in a message box if it isn't empty. Covers the USB-network IP, Tailscale login URL and support-file result. |
+| `hook="reload-views"` | Named ES-internal step, deduplicated and run once on close (§7). |
+
+**Order:** run `apply`. If it exits 0, store the value. If it fails, don't store it and show a short error. Today most rows store regardless of the result (§10, Q2).
+
+### 5.3 Conditions (`if`)
+
+A small expression language with `&&`, `||`, `!` and parentheses. Each test is one of:
+
+| Test | True when |
+|---|---|
+| `env:NAME` | `$NAME` is `true` |
+| `env:NAME=v` / `env:NAME~v` | equals / contains `v` |
+| `exists:/path` | the file exists (replaces `isScriptingSupported`) |
+| `conf:key` / `conf:key=v` | SystemConf value is `1`/`true` / equals `v` |
+| `setting:Name` / `setting:Name=v` | same, for `es_settings.cfg` |
+| `value:id` / `value:id=v` | another entry in the same menu currently has this value (used with `reload`) |
+| `cmd:command` | the command exits 0. Allowed but discouraged, because it runs every time the menu opens. |
+| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay` |
+
+Conditions are evaluated when a menu opens, which matches today's behaviour. `reload="true"` reopens the menu, so conditions update after a toggle.
+
+### 5.4 Grouped apply
+
+A `<group>` (or `<menu>`) can have its own `apply`. It runs once, when the menu closes, if any child changed. `{id}` refers to a child's current value. This handles one command saving several rows.
+
+### 5.5 Commands and script output
+
+- Commands run with `/bin/sh -c` in ES's environment, which already has the `DEVICE_*` and `HW_DEVICE` variables, so `sh -lc` isn't needed. `$VAR` is left to the shell.
+- `{value}` and `{id}` are substituted shell-quoted. Today values are pasted in unquoted, for example `setrootpass <password>`.
+- **Options output:** one option per line, `value<TAB>label`. The label is optional and defaults to the value. A line that has no tab is split at its first space, so `rocknix-keyboard list-layouts` and similar scripts work unchanged.
+- **`get` output:** the first line of stdout, trimmed.
+- **Exit code:** 0 means success.
+
+## 6. Examples: current rows rewritten
+
+The C++ is quoted from `GuiMenu.cpp`. These are illustrative, not final.
+
+**Turbo mode** (`GuiMenu.cpp` ~2283, 15 lines of C++):
+```xml
+<switch id="turbo_mode" label="ENABLE CPU OVERCLOCK" key="enable.turbo-mode"
+        if="env:DEVICE_TURBO_MODE" when="change"
+        apply-on="/usr/bin/turbomode enable" apply-off="/usr/bin/turbomode disable"/>
+```
+
+**GPU governor** (~2254). Today it runs on every menu close, even unchanged, and sources a profile.d file through `sh -lc`:
+```xml
+<list id="gpu_governor" label="DEFAULT GPU SCALING GOVERNOR" key="system.gpuperf"
+      options="/usr/bin/rocknix-perf list-gpu-governors" keep-current="true"
+      apply="/usr/bin/rocknix-perf set-gpu-governor {value}"/>
+```
+(`rocknix-perf` is a proposed wrapper around `099-freqfunctions`, §8.)
+
+**ZRAM** (`openZramSettings`, 50 lines: a script-read value, rebuild on toggle, two rows saved by one command):
+```xml
+<menu id="zram" title="ZRAM SWAP"
+      apply="/usr/bin/rocknix-memory-manager --zram-size {zram_size} --zram-algo {zram_algo} --reload">
+  <switch id="zram_enabled" label="ENABLE ZRAM"
+          description="Compresses unused memory so bigger games fit in RAM."
+          get="/usr/bin/rocknix-memory-manager --get-zram-enabled" reload="true"
+          apply-on="/usr/bin/rocknix-memory-manager --enable --reload"
+          apply-off="/usr/bin/rocknix-memory-manager --zram-size 0 --reload"/>
+  <switch id="zram_algo" label="ZSTD COMPRESSION" on="zstd" off="lz4" if="value:zram_enabled"
+          get="/usr/bin/rocknix-memory-manager --get-zram-algo"
+          description="Recompresses idle memory with zstd every 10 minutes to save more space. Off uses only lz4, which is faster but saves less."/>
+  <list id="zram_size" label="ZRAM SIZE" if="value:zram_enabled" default="100%"
+        get="/usr/bin/rocknix-memory-manager --get-zram-size"
+        description="Swap space, as a percent of total RAM. Compressed, it never takes more than half of RAM.">
+    <option value="50%"/><option value="75%"/><option value="100%"/><option value="125%"/><option value="150%"/>
+  </list>
+</menu>
+```
+(`--get-zram-*` and `--enable` are small additions to the existing script. Today `--get-zram` prints both values on two lines.)
+
+**Keyboard layout and variant** (~1690, 70 lines: dependent options, saved together, stored only if the command succeeds):
+```xml
+<group label="KEYBOARD" apply="/usr/bin/rocknix-keyboard set {kb_layout} {kb_variant}">
+  <list id="kb_layout" label="KEYBOARD LAYOUT" key="system.kblayout" reload="true"
+        options="/usr/bin/rocknix-keyboard list-layouts" keep-current="true"/>
+  <list id="kb_variant" label="KEYBOARD VARIANT" key="system.kbvariant" default="none"
+        options="/usr/bin/rocknix-keyboard list-variants {kb_layout}">
+    <option value="none" label="NONE"/>
+  </list>
+</group>
+```
+
+**SSH** (~5839). Today it is four commands per direction, inline:
+```xml
+<switch id="ssh" label="ENABLE SSH" key="ssh.enabled" when="change"
+        apply="/usr/bin/rocknix-service sshd {value}"/>
+```
+(`rocknix-service` is proposed in §8 for the nine near-identical service blocks.)
+
+**Reset entries** (`openResetOptions`, 13 copies of the same seven-line block):
+```xml
+<action label="RESET RETROARCH CONFIG TO DEFAULT"
+        confirm="WARNING: RETROARCH CONFIG WILL RESET TO DEFAULT&#10;&#10;PER-CORE CONFIGURATIONS WILL NOT BE AFFECTED AND NO BACKUP WILL BE CREATED!&#10;&#10;RESET RETROARCH CONFIG TO DEFAULT?"
+        run="/usr/bin/run '/usr/bin/factoryreset retroarch'"/>
+```
+
+**Device-only rows:**
+```xml
+<group label="BATTERY" if="env:DEVICE_BATTERYPLUS">
+  <switch label="ENABLE BATTERYPLUS" key="system.batteryplus.enabled"
+          apply="systemctl restart batteryplus"/>
+</group>
+```
+
+**A plugin** in its own file, for example `menus.d/80-portmaster.xml`:
+```xml
+<menus>
+  <menu id="system">
+    <submenu label="PORTMASTER" after="zram_link">
+      <action label="UPDATE PORTMASTER" run="/usr/bin/run '/usr/bin/portmaster-update'"/>
+    </submenu>
+  </menu>
+</menus>
+```
+
+## 7. What stays in C++
+
+These are inserted with `<builtin name="..."/>`. A builtin can be one row, several rows or a submenu row. The list comes from the inventory:
+
+- **Network:** `wifi-networks` (scanning), `wifi-enable` (until `wifictl` handles the connect flow), `ip-address`, `local-play`.
+- **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `game-settings`, `per-system-settings`, `emulator-core` (emulator → core dependency), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply), `format-drive`.
+- **Audio:** `system-volume` (live mixer), `music-playlist`.
+- **Quit:** `restart-es`, `reboot`, `shutdown`, `fast-shutdown`, `suspend`. These use ES's own `quitES` path.
+- **Hooks** for `hook=`: `reload-views`, `reload-gamelists`, `reload-locale`, `set-swap-interval`, `log-init`, `reset-file-cache`, `play-music`.
+- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`.
+
+Phase 0 (§9) wraps the existing `open*` functions as builtins without rewriting them. The builtin list shrinks as more moves to config.
+
+## 8. Rootfs changes this needs
+
+sydarn expected some scripts would need changing. These are the ones the inventory turned up. Every name below is a placeholder for the distro team to choose.
+
+1. **One option-list format.** Scripts that print a single comma- or space-separated line need a mode that prints one option per line: `getshaders`, `getfilters`, `usbgadget --options` and `timeinfo timezones`. Option lists that C++ cleans up with string surgery today should do that cleanup in the script instead: `output_modes`, `device-switch --options`, `gpudriver --options`, `dtb_overlay ls` and `ledcontrol list`.
+2. **Frequency functions as commands.** The menu sources `/etc/profile.d/099-freqfunctions` through `sh -lc` to list and set CPU/GPU governors. Wrap those in one command, for example `rocknix-perf list-cpu-governors|list-gpu-governors|set-cpu-governor X|set-gpu-governor X`.
+3. **One service toggle.** SSH, Samba, simple HTTP, Syncthing, cloud mount, WireGuard, Tailscale and ZeroTier are each 2–6 inline commands in C++. SSH and Samba also use the `/storage/.cache/services/*.conf` convention. Proposal: `rocknix-service <name> 1|0` plus `rocknix-service <name> status`. For Tailscale it would print the login URL when re-authentication is needed, which `show-output` then displays.
+4. **Capability flags for the last device `#ifdef`s.**
+
+   | Today | Proposed |
+   |---|---|
+   | `BATTERYPLUS` CMake option (S922X) | `DEVICE_BATTERYPLUS` |
+   | `#if SM6115` GPU max clock, steps hardcoded in C++ | `DEVICE_GPU_MAX_CLOCK`, steps from `gpu_max_clock --options` |
+   | `#if SM8250` GPU overclock as a list, other devices a switch | `gpu_overclock --options` exists → list, else switch |
+   | `#if RK3326` multimedia keys | `DEVICE_MULTIMEDIA_KEYS` |
+   | `#if RK3326` R36 power/button LED: sysfs write and colour table in C++ | `DEVICE_R36_LEDS`, colour table moved into `ledcontrol` |
+   | CPU list for the SUSPEND group, which misses RK3576 and SM8650 | `DEVICE_SUSPEND`, or `exists:/sys/power/state` |
+   | CPU list for CORES USED | `DEVICE_HAS_BIG_LITTLE` |
+   | `X86`/`X86_64` for "hide ES while a game runs" | `env:HW_ARCH=x86_64` or similar |
+5. **Small script additions:** `rocknix-memory-manager --get-zram-size|--get-zram-algo|--enable`. `setrootpass` should accept a quoted argument.
+
+With these, ROCKNIX ES can be built without per-device macros, which removes a reason to rebuild ES for each device.
+
+## 9. Migration plan
+
+Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fallback, neither side blocks the other.
+
+- **Phase 0, engine with no visible change.**
+  - Loader, merger, condition parser, row factory and command runner, plus `--check-menus`.
+  - A registry that wraps the existing `open*` functions as builtins.
+  - A `menus.d/00-rocknix.xml` that recreates today's main menu entirely from builtins.
+  - Acceptance: menus are pixel-identical on device. With the XML removed, ES falls back to C++.
+- **Phase 1, simple menus.** Reset, ZRAM, network services, Sound, Developer options. These are mostly key-bound switches and lists. Delete the replaced C++ in the same PR.
+- **Phase 2, System Settings and Updates.** The largest function, about 1,600 lines. Needs the §8 script changes, so it pairs with distro PRs.
+- **Phase 3, scoped menus.** The global, per-system and per-game option menus (`popSpecificConfigurationGui`, Latency Reduction, System Options) take a `{config}` key prefix and an inherited "DEFAULT" option. Converge with `es_features.cfg`, which already does this for emulator options.
+- **Phase 4, cleanup.** Remove dead code (§10.1) and the remaining `#if defined(ROCKNIX)` / `!defined(ROCKNIX)` branches.
+
+Translation: labels and descriptions go through gettext with the same strings as today, so the existing `.po` files keep working. An extraction step (`xgettext` ITS rules or a small script) adds strings from the XML to `es-app.pot`.
+
+## 10. Open questions for maintainers
+
+1. **XML OK?** The alternatives are TOML (needs a new library) or JSON (rapidjson is already linked, but comments aren't allowed).
+2. **Store on failure?** Today most rows store the new value even if the command fails. Keyboard stores only on success. The proposal is to store only on success everywhere, which is a small behaviour change.
+3. **Non-ROCKNIX code.** Should `#ifdef BATOCERA` / `WIN32` / `_RPI_` branches stay so the code remains mergeable with upstream batocera-emulationstation, or can ROCKNIX ES drop them? This affects how far Phase 4 goes and relates to the "unified ES fork" question.
+4. **Paths.** Which concrete directories should hold distro and user `menus.d`? `/usr/config` is copied to `/storage`, so distro menus there wouldn't update with the OS.
+5. **Default apply timing.** Normalise everything to close-time, or keep each row's current timing exactly?
+6. **Dead code.** Remove it in Phase 1, or wait until each menu is ported?
+
+### 10.1 Dead code on ROCKNIX (found during the inventory)
+
+None of the following scripts exist in distribution `next`: `batocera-services`, `batocera-support`, `batocera-format`, `batocera-store`, `batocera-upgrade-torrent`, `batocera-overclock`, `batocera-resolution`, `set-audio`. Every row gated on them is hidden or broken on ROCKNIX:
+
+- SERVICES submenu
+- CREATE A SUPPORT FILE
+- FORMAT A DISK
+- CONTENT DOWNLOADER
+- torrent updates
+- OVERCLOCK (options are hardcoded as `echo no`)
+- AUDIO OUTPUT / AUDIO PROFILE
+- VIDEO MODE options
+
+Also unreachable:
+
+- the RetroAchievements / Netplay / Missing BIOS block in System Settings (~2752)
+- `openDmdSettings`
+- `openMultiScreensSettings`, which has no rows when ROCKNIX is defined
+- `openEmulatorSettings`
+- the two `#if GAMEFORCE` rows
+
+### 10.2 Bugs found on the way (worth deciding whether to keep in the port)
+
+- `setrootpass <password>` runs unquoted on every menu close, even unchanged (`GuiMenu.cpp:3200`).
+- The CPU and GPU governor commands run on every close of System Settings, even unchanged.
+- VIDEO FILTER is gated on the *shaders* script and on `hasGlobalFeature("shaderset")`, not on videofilters (`:4163`).
+- The resolution capability checks `rocknix-resolution`, but the options come from `batocera-resolution` (`ApiSystem.cpp:685`, `:2189`).
+- AUDIO OUTPUT labels join tokens without a space.
+- DECORATION SET compares against translated "AUTO"/"NONE" strings.
+- The `_("HIDE_CURSOR")` label has an underscore (`:3401`).
+- CORES USED's "DEFAULT" isn't translated.
+- Tailscale and ZeroTier store the result of a status check, not the switch position. The switch can show "on" while `0` is stored.
+- BATTERY WARNING THRESHOLD writes its default to `SystemConf` every time the menu is built.
