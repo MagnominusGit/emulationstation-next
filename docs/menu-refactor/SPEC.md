@@ -75,7 +75,7 @@ Ten elements:
 | `<slider>` | Number in a range. |
 | `<text>` | Free text input. `password="true"` masks it. |
 | `<action run="cmd">` | Row that runs a command when pressed. Takes `confirm`, `show-output`, `message`, `reboot`, `reboot-message` and `hook` from §5.2. `arrow="false"` hides the arrow the row otherwise shows, for actions that open nothing. |
-| `<info>` | Read-only value, such as the IP address or version. |
+| `<info>` | Read-only value, such as the IP address or version. `<option value label>` children show a label for a value, for example CONNECTED for `1`. |
 | `<builtin name>` | Inserts a row, rows or submenu that ES implements in C++ (§7). |
 
 Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu and action rows can also take `icon`, which themes show in the main menu. The main menu (`id="main"`) holds only submenu, action, info and builtin rows.
@@ -110,7 +110,7 @@ Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu an
 | `reboot="prompt"` | Show the "reboot now / later" box after applying. `reboot-message="text"` replaces its default text. |
 | `save-first="true"` | Write the value to disk *before* running the command, for commands that read it back from `system.cfg`, such as `systemctl restart rocknix-automount`. If the command fails, the previous value is written back. |
 | `message="text"` | Show this text in a message box after the command succeeds, such as "You may now remove the card." |
-| `show-output="true"` | Show the command's stdout in a message box if it isn't empty. Covers the USB-network IP, Tailscale login URL and support-file result. |
+| `show-output="true"` | Show the command's stdout in a message box if it isn't empty. Covers the USB-network IP, Tailscale login URL and support-file result. With `message` as well, the message goes in front of the output in the same box, which then shows whenever there is output, whether the command succeeded or not. |
 | `hook="reload-views"` | Named ES-internal step, deduplicated and run once on close (§7). |
 
 **Order:** run `apply`. If it exits 0, store the value. If it fails, don't store it and show a short error. Today most rows store regardless of the result (§10, Q2).
@@ -262,11 +262,11 @@ The C++ is quoted from `GuiMenu.cpp`. These are illustrative, not final.
 
 These are inserted with `<builtin name="..."/>`. A builtin can be one row, several rows or a submenu row. The list comes from the inventory:
 
-- **Network:** `wifi-networks` (scanning), `wifi-enable` (until `wifictl` handles the connect flow), `ip-address`, `local-play`.
+- **Network** (Phase 4): `ip-address` (one address, or the first with (+) that lists them all), `wifi-enable` (connects at once and rebuilds the menu; a new WI-FI COUNTRY reconnects on close), `local-play` (ad-hoc mode for netplay, shown when `wifictl has_ap_mode` succeeds), and the opener `wifi-networks` (scanning).
 - **Tools** (Phase 1): `clean-gamelists`, `reset-gamelist-usage`, `reset-file-extensions`, `redetect-lang-region`, `find-netplay-achievements`, `clear-caches`, `boot-game` (stop launching the startup game), `public-web-access` (its description shows the address).
 - **System** (Phase 2): `language` (reloads the menus in the new language, or asks for a restart), `screen-brightness` (one live slider per backlight), `r36-button-led` (R36 Ultra colour table), `software-update` (START UPDATE, or APPLY UPDATE once one is downloaded), and the openers `themes-downloader`, `bezel-project` (both check the network first) and `scaling-sharpening`.
 - **Games** (Phase 3): `emulator` (emulator and core picker; a change is stored at once and rebuilds the menu, since later rows depend on it), `decoration-set` (a list with thumbnails), `emulator-features` and `global-features` (the rows `es_features.cfg` defines), `launch-at-startup` (stores the game and its launch command), `update-gamelists`, `moonlight`, and the openers `per-system-settings` and `scaling-sharpening`. `scaling-sharpening` follows the scope, so it serves the global and per-system menus.
-- **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply), `format-drive`.
+- **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply).
 - **Audio:** `system-volume` (live mixer), `favorite-music` (the favourites-only switch), `favorite-songs` (song picker).
 - **Quit:** `restart-es`, `reboot`, `shutdown`, `fast-shutdown`, `suspend`. These use ES's own `quitES` path.
 - **Hooks** for `hook=`: `reload-views`, `set-swap-interval`, `log-init`, `reset-file-cache`, `background-music` (start or stop the frontend music), `music-playlist`, `navigation-sounds` (leave the INSTANT power saver mode), `power-saver` (apply POWER SAVING MODE; INSTANT also turns navigation sounds off), `reload-main-menu` (reopen the main menu, used after a language change). A builtin row can also ask for a hook to run when its menu closes. Later phases will add `reload-gamelists`.
@@ -279,7 +279,7 @@ Phase 0 (§9) wraps the existing `open*` functions as builtins without rewriting
 sydarn expected some scripts would need changing. These are the ones the inventory turned up. Every name below is a placeholder for the distro team to choose.
 
 1. **One option-list format.** Scripts that print a single comma- or space-separated line need a mode that prints one option per line: `getshaders`, `getfilters`, `usbgadget --options` and `timeinfo timezones`. Option lists that C++ cleans up with string surgery today should do that cleanup in the script instead: `output_modes`, `device-switch --options`, `gpudriver --options`, `dtb_overlay ls` and `ledcontrol list`.
-2. **Frequency functions as commands.** The menu sources `/etc/profile.d/099-freqfunctions` through `sh -lc` to list and set CPU/GPU governors. Wrap those in one command, for example `rocknix-perf list-cpu-governors|list-gpu-governors|set-cpu-governor X|set-gpu-governor X`.
+2. **Frequency functions as commands.** The menu loads the profile.d frequency functions (`099-freqfunctions` on ARM, `100-amd64-freqfunctions` on x86_64) through a login shell, `sh -lc`, to list and set CPU/GPU governors. Wrap those in one command, for example `rocknix-perf list-cpu-governors|list-gpu-governors|set-cpu-governor X|set-gpu-governor X`.
 3. **One service toggle.** SSH, Samba, simple HTTP, Syncthing, cloud mount, WireGuard, Tailscale and ZeroTier are each 2–6 inline commands in C++. SSH and Samba also use the `/storage/.cache/services/*.conf` convention. Proposal: `rocknix-service <name> 1|0` plus `rocknix-service <name> status`. For Tailscale it would print the login URL when re-authentication is needed, which `show-output` then displays.
 4. **Capability flags for the last device `#ifdef`s.**
 
@@ -312,7 +312,7 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
   - Status: implemented on `declarative-menus`. On a desktop ROCKNIX build, the main menu, Controllers, System Settings and Quit screens are pixel-identical with and without the XML (clock masked), and `docs/menu-refactor/examples/90-engine-test.xml` exercises every primitive. Not yet tried on a device.
 - **Phase 1, simple menus.** Reset, ZRAM, network services, Sound, Developer options. These are mostly key-bound switches and lists. Delete the replaced C++ in the same PR.
   - Status: Reset, ZRAM, Sound and Developer options are config (`menus.d/10-sound.xml`, `20-*.xml`) and their C++ is gone. On a desktop build, Sound, Reset and ZRAM are pixel-identical to the C++ screens, Reset runs the same commands, ZRAM ends in the same state, and Developer options writes the same settings. Rows that did nothing on ROCKNIX were not carried over (§10, Q6): OVERSCAN, ENABLE PS3 CONTROLLER SUPPORT, and the never-compiled HIDE EMULATIONSTATION WHEN RUNNING A GAME. CREATE A SUPPORT FILE and FORMAT A DISK need batocera scripts, so they are left out too.
-  - Network services are still C++: they share the Network Settings screen with the Wi-Fi rows, which rebuild the screen from C++. They move together with Network Settings.
+  - Network services stayed in C++ until Phase 4, which ported them with the rest of Network Settings.
   - Since the C++ for these menus is gone, ES needs the menu files installed (§8, item 6). Without them it still starts, leaves those entries out, and logs which menus are missing.
 - **Phase 2, System Settings and Updates.** The largest function, about 1,600 lines. Needs the §8 script changes, so it pairs with distro PRs.
   - Status: System Settings and Updates & Downloads are config (`menus.d/10-system.xml`, `10-updates.xml`). `openSystemSettings`, `openUpdatesSettings` and their helpers are gone, and `GuiMenu.cpp` went from 6,573 to 4,717 lines. The device `#if`s in these menus became `if` tests on `HW_DEVICE` and the `DEVICE_*` variables, so these two menus no longer need a per-device ES build.
@@ -336,7 +336,19 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
     - DISPLAY MODE (SYSTEM OPTIONS) stores the first mode as `60.000000 Hz`, like the others. When nothing was stored, the C++ kept the first mode's raw `output_modes` line, which `set_refresh_rate` in runemu.sh can't use.
     - CORES USED, MANGOHUD OVERLAY and HIDE CURSOR translate their "DEFAULT", and HIDE CURSOR's picker title no longer reads HIDE_CURSOR.
   - Not carried over (§10, Q6): VIDEO MODE in GAME SETTINGS and in the per-system options (needs `rocknix-resolution` / `batocera-resolution`, and no ROCKNIX emulator has the `videomode` feature), and EDIT / CREATE PADTOKEY PROFILE (needs `evmapy`).
-- **Phase 4, cleanup.** Remove dead code (§10.1) and the remaining `#if defined(ROCKNIX)` / `!defined(ROCKNIX)` branches.
+- **Phase 4, Network Settings and cleanup.** Port Network Settings (deferred from Phase 1), then remove dead code (§10.1) and the remaining `#if` branches in the menu code (§10, Q3).
+  - Status: Network Settings is config (`menus.d/10-network.xml`), with the IP address, ENABLE WI-FI, LOCAL PLAY MODE and WI-FI NETWORKS rows as builtins in `NetworkBuiltins.cpp` (§7). The RG552 `#ifdef RK3399` row became `env:HW_DEVICE=RK3399`. `openNetworkSettings`, `IsTailscaleUp`, `IsZeroTierUp` and the country table are gone.
+  - Engine additions: `<info>` takes `<option>` children that label its value (INTERNET STATUS shows CONNECTED for `1`), and `message` with `show-output` puts the message in front of the output in one box (§5.2), for the USB network address and the Tailscale login link.
+  - Dead code removed (§10.1): `openDmdSettings`, `openMultiScreensSettings`, `openEmulatorSettings` and `openSystemEmulatorSettings` (Windows), `openServicesSettings`, `openFormatDriveSettings`, `openUnmountDriveSettings`, `createVideoResolutionModeOptionList`, the `services` and `format-drive` openers, and the Batocera-only hotkey, global hotkey and keyboard-to-pad screens in Controllers.
+  - Every `WIN32`, `BATOCERA`, `_RPI_`, `_ENABLE_KODI_` and `ROCKNIX` conditional in `GuiMenu.cpp` and the menu screens (`GuiSettings`, `GuiControllersSettings`, `GuiSystemInformation`, `GuiRetroAchievementsSettings`, `GuiGeneralScreensaverOptions`, `GuiCollectionSystemsOptions`, `GuiWifi`, `GuiBluetoothDevices`) was resolved for ROCKNIX: the ROCKNIX branch kept, the others deleted. `GuiMenu.cpp` went from 3,524 to 2,311 lines. Platform code outside the menus is untouched (§10, Q3), including the netplay lobby, image viewer and keyboard layout screens, which aren't menus.
+  - Governors: the CPU and GPU governor rows now work on x86_64 too. They load the profile.d frequency functions through a login shell, so they use `100-amd64-freqfunctions` there, and the CPU list comes from its `get_available_cpu_governors`. Nothing calls `ApiSystem::getAvailableCpuGovernors` or `getAvailableGpuGovernors` any more, so the distro's `patches/x86_64/cpugov.patch` still applies but has no effect, and can be dropped when the distro moves to this version.
+  - Testing: desktop builds against the Phase 3 build, with stand-ins for `wifictl`, `usbgadget`, `tailscale`, `zerotier-cli`, `rclonectl`, `wg-quick` and `internalwifi`. These are pixel-identical and leave identical `system.cfg` files and script calls: every page of Network Settings; turning Wi-Fi on, changing the country, turning local play on and choosing a LOCAL PLAY ID; changing the country with Wi-Fi already on, then turning it off; turning local play off; turning every service on and then off; USB GADGET FUNCTION set to network (the address box); WIREGUARD VPN and the RK3399 GPIO row against an RK3399 reference. The main menu, USER INTERFACE SETTINGS (with the touchscreen row), Controllers, GAME COLLECTION SETTINGS, Screensaver, INFORMATION and QUIT are pixel-identical after the `#if` cleanup. The governor rows were checked on ARM and x86_64 stand-ins, and DISPLAY MODE and LED COLOR run the same commands as before. Not yet tried on a device.
+  - Deliberate differences:
+    - TAILSCALE VPN and ZeroTier One go back off when the service doesn't come up. The C++ stored `0` but left the switch on (§10.2). The Tailscale login box is unchanged.
+    - Turning Wi-Fi or local play on or off keeps the other rows' unsaved changes. The C++ reopened the menu and dropped them.
+    - Service switches store their value only when the command succeeds (§10, Q2), and turning SSH or Samba off uses `rm -f`, so a missing marker file isn't a failure.
+    - Choosing DEFAULT for the CPU governor on ARM is stored. Since Phase 2 the menu tried to run a `default` function that `099-freqfunctions` doesn't define, so the old governor stayed.
+    - Commands that run in a login shell get the value in `MENU_VALUE` instead of `"$1"`, because a sourced profile.d file that runs `set` would replace `"$1"`.
 
 Translation: labels and descriptions go through gettext with the same strings as today, so the existing `.po` files keep working. An extraction step (`xgettext` ITS rules or a small script) adds strings from the XML to `es-app.pot`.
 
@@ -344,10 +356,10 @@ Translation: labels and descriptions go through gettext with the same strings as
 
 sydarn approved the spec as proposed. That settles Q1 (XML) and Q2 (store only on success). Q3–Q6 had no proposal, so these are the working defaults until someone says otherwise:
 
-- **Q3:** non-ROCKNIX branches stay until Phase 4.
+- **Q3:** decided for Phase 4 (2026-12-18): the menu code (`GuiMenu.cpp` and the menu screens) becomes ROCKNIX-only, as Phases 1–3 already did for the menus they ported. Windows, Batocera and Raspberry Pi code elsewhere in es-app and es-core stays, so the rest of the tree still merges with upstream batocera-emulationstation.
 - **Q4:** the paths in §4.
 - **Q5:** each ported row keeps its current timing, per the behaviour-identical principle.
-- **Q6:** dead rows are simply not carried over when their menu is ported. The C++ goes in Phase 4.
+- **Q6:** dead rows are simply not carried over when their menu is ported. The rest of the dead C++ went in Phase 4.
 
 1. **XML OK?** The alternatives are TOML (needs a new library) or JSON (rapidjson is already linked, but comments aren't allowed).
 2. **Store on failure?** Today most rows store the new value even if the command fails. Keyboard stores only on success. The proposal is to store only on success everywhere, which is a small behaviour change.
@@ -357,6 +369,8 @@ sydarn approved the spec as proposed. That settles Q1 (XML) and Q2 (store only o
 6. **Dead code.** Remove it in Phase 1, or wait until each menu is ported?
 
 ### 10.1 Dead code on ROCKNIX (found during the inventory)
+
+All of this is gone as of Phase 4: rows were left out when their menu was ported, and the remaining functions were deleted.
 
 None of the following scripts exist in distribution `next`: `batocera-services`, `batocera-support`, `batocera-format`, `batocera-store`, `batocera-upgrade-torrent`, `batocera-overclock`, `batocera-resolution`, `set-audio`. Every row gated on them is hidden or broken on ROCKNIX:
 
@@ -389,5 +403,6 @@ Also unreachable:
 - The `_("HIDE_CURSOR")` label has an underscore (`:3401`). Fixed in Phase 3.
 - CORES USED's "DEFAULT" isn't translated, nor MANGOHUD OVERLAY's and HIDE CURSOR's. Fixed in Phase 3.
 - The per-system DISPLAY MODE stores the first mode's raw `output_modes` line when nothing was stored yet. Fixed in Phase 3.
-- Tailscale and ZeroTier store the result of a status check, not the switch position. The switch can show "on" while `0` is stored.
+- Tailscale and ZeroTier store the result of a status check, not the switch position. The switch can show "on" while `0` is stored. Fixed in Phase 4.
+- Choosing DEFAULT for the CPU governor did nothing on ARM after Phase 2 (`099-freqfunctions` has no `default` function), and neither governor list worked on x86_64. Fixed in Phase 4.
 - BATTERY WARNING THRESHOLD writes its default to `SystemConf` every time the menu is built.

@@ -399,7 +399,7 @@ namespace menus
 			bool allowed = false;
 			if (type == "menu" || type == "group" || type == "submenu")
 				allowed = ROW_TYPES.count(childType) > 0 || (type == "menu" && childType == "remove");
-			else if (type == "list")
+			else if (type == "list" || type == "info")
 				allowed = childType == "option";
 
 			if (!allowed)

@@ -162,7 +162,7 @@ namespace menus
 					rebuild();
 			});
 
-			c.menu->addWithLabel(label, emulChoice);
+			c.menu->addWithLabel(label, emulChoice, nullptr, "", c.focus);
 		});
 
 		// DECORATION SET, with a thumbnail per set. Needs at least one installed set.

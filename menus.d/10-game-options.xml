@@ -272,10 +272,11 @@
       <option value="aggressive" label="AGGRESSIVE"/>
       <option value="custom" label="CUSTOM"/>
     </list>
+    <!-- Same lists as System Settings (10-system.xml). -->
     <list id="so_cpu_governor" label="CPU SCALING GOVERNOR" key="{config}.cpugovernor" default="default" keep-current="true"
-          options="{ echo default; tr ' ' '\n' &lt; /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors; } | grep '[a-z]'"/>
+          options="/usr/bin/sh -lc 'if command -v get_available_cpu_governors &gt;/dev/null; then get_available_cpu_governors; else echo default; tr &quot; &quot; &quot;\n&quot; &lt; /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors | grep &quot;[a-z]&quot;; fi'"/>
     <list id="so_gpu_governor" label="GPU SCALING GOVERNOR" key="{config}.gpuperf" default="default"
-          options="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; get_available_gpu_governors'"/>
+          options="/usr/bin/sh -lc get_available_gpu_governors"/>
     <list id="so_mangohud" label="MANGOHUD OVERLAY" key="{config}.rocknix.mangohud.enabled" if="env:DEVICE_MANGOHUD_SUPPORT">
       <option value="" label="DEFAULT"/>
       <option value="1" label="ENABLED"/>

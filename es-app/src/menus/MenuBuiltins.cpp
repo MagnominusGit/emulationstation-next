@@ -23,6 +23,7 @@ namespace menus
 	void registerFrontendBuiltins(); // FrontendBuiltins.cpp
 	void registerSystemBuiltins();   // SystemBuiltins.cpp
 	void registerGamesBuiltins();    // GamesBuiltins.cpp
+	void registerNetworkBuiltins();  // NetworkBuiltins.cpp
 
 	namespace
 	{
@@ -78,6 +79,7 @@ namespace menus
 			registerFrontendBuiltins();
 			registerSystemBuiltins();
 			registerGamesBuiltins();
+			registerNetworkBuiltins();
 
 			r.hooks["reset-file-cache"].hook = [](Window*) { Utils::FileSystem::FileSystemCache::reset(); };
 

@@ -73,16 +73,19 @@
       </list>
 
       <!-- output_modes prints "1920x1080 px, 60.000000 Hz (preferred, current)"; the row shows the refresh rate. -->
+      <!-- Commands that need the profile.d functions run in a login shell, which sources every
+           /etc/profile.d file. The value goes in MENU_VALUE rather than "$1": a sourced file that
+           runs `set` would replace "$1". -->
       <list id="sys_display_mode" label="DISPLAY MODE" key="system.display_mode" min-options="2" keep-current="true"
             options="/usr/bin/sh -lc output_modes | awk -F'px, ' 'NF &gt; 1 { sub(/ Hz.*/, &quot; Hz&quot;, $2); print $2 &quot;\t&quot; $2 }'"
             default-get="/usr/bin/sh -lc output_modes | awk -F'px, ' '/preferred/ { sub(/ Hz.*/, &quot; Hz&quot;, $2); print $2; exit }'"
-            apply="/usr/bin/sh -lc 'set_refresh_rate &quot;$1&quot;' sh {value}"/>
+            apply="MENU_VALUE={value} /usr/bin/sh -lc 'set_refresh_rate &quot;$MENU_VALUE&quot;'"/>
 
       <switch id="sys_power_led" label="DISABLE POWER LED" key="powerled.disabled" when="change"
               if="env:DEVICE_PWR_LED_CONTROL"/>
       <list id="sys_led_color" label="LED COLOR" key="led.color" default="default" keep-current="true"
             options="/usr/bin/sh -lc '/usr/bin/ledcontrol list'"
-            when="change" save-first="true" apply="/usr/bin/sh -lc '/usr/bin/ledcontrol &quot;$1&quot;' sh {value}"
+            when="change" save-first="true" apply="MENU_VALUE={value} /usr/bin/sh -lc '/usr/bin/ledcontrol &quot;$MENU_VALUE&quot;'"
             if="env:DEVICE_LED_CONTROL"/>
       <list id="sys_led_brightness" label="LED BRIGHTNESS" key="led.brightness" default="max"
             when="change" save-first="true" apply="/usr/bin/ledcontrol brightness {value}"
@@ -132,13 +135,17 @@
         <option value="aggressive" label="AGGRESSIVE"/>
         <option value="custom" label="CUSTOM"/>
       </list>
-      <!-- 099-freqfunctions defines one shell function per governor name. -->
+      <!-- A login shell loads /etc/profile.d, whose freqfunctions (099-freqfunctions on ARM,
+           100-amd64-freqfunctions on x86_64) define one function per governor, the GPU functions,
+           and on x86_64 the CPU list. Without that list, the CPU offers what the kernel has.
+           A governor with no function (DEFAULT, or a kernel governor the functions don't handle) is
+           stored without running anything, as the C++ menu effectively did. -->
       <list id="sys_cpu_governor" label="DEFAULT SCALING GOVERNOR" key="system.cpugovernor" default="default" keep-current="true"
-            options="{ echo default; tr ' ' '\n' &lt; /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors; } | grep '[a-z]'"
-            apply="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; &quot;$1&quot;' sh {value}"/>
+            options="/usr/bin/sh -lc 'if command -v get_available_cpu_governors &gt;/dev/null; then get_available_cpu_governors; else echo default; tr &quot; &quot; &quot;\n&quot; &lt; /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors | grep &quot;[a-z]&quot;; fi'"
+            apply="MENU_VALUE={value} /usr/bin/sh -lc 'if command -v &quot;$MENU_VALUE&quot; &gt;/dev/null; then &quot;$MENU_VALUE&quot;; fi'"/>
       <list id="sys_gpu_governor" label="DEFAULT GPU SCALING GOVERNOR" key="system.gpuperf" default="default"
-            options="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; get_available_gpu_governors'"
-            apply="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; gpu_performance_level &quot;$1&quot;' sh {value}"/>
+            options="/usr/bin/sh -lc get_available_gpu_governors"
+            apply="MENU_VALUE={value} /usr/bin/sh -lc 'gpu_performance_level &quot;$MENU_VALUE&quot;'"/>
       <switch id="sys_turbo" label="ENABLE CPU OVERCLOCK" key="enable.turbo-mode" when="change"
               apply-on="/usr/bin/turbomode enable" apply-off="/usr/bin/turbomode disable"
               if="env:DEVICE_TURBO_MODE"/>

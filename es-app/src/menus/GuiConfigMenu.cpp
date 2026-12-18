@@ -291,6 +291,7 @@ namespace menus
 				};
 			}
 			context.scope = &mScope;
+			context.focus = focus;
 
 			if (MenuBuiltins::insertRows(node->attr("name"), context))
 				mRowCount++;
@@ -302,7 +303,13 @@ namespace menus
 
 		if (type == "info")
 		{
-			auto text = std::make_shared<TextComponent>(mWindow, loadValue(node, nullptr), theme->Text.font, theme->Text.color, ALIGN_RIGHT);
+			// <option> children show a label for the value, e.g. CONNECTED for 1.
+			std::string value = loadValue(node, nullptr);
+			for (auto& child : node->children)
+				if (child->type == "option" && child->attr("value") == value && child->has("label"))
+					value = tr(child->attr("label"));
+
+			auto text = std::make_shared<TextComponent>(mWindow, value, theme->Text.font, theme->Text.color, ALIGN_RIGHT);
 
 			flushHeaders();
 			if (node->has("description"))
@@ -771,6 +778,11 @@ namespace menus
 
 		const std::string output = trim(result.output);
 
+		// With show-output, `message` introduces the output in the same box, which then shows
+		// whenever there is output, success or not (the USB network address, a login URL).
+		const bool messageIntroducesOutput = plan.showOutput && !plan.message.empty();
+		const std::string outputText = messageIntroducesOutput ? plan.message + output : output;
+
 		if (!result.ok())
 		{
 			LOG(LogError) << "Menus: '" << plan.command << "' failed with " << result.exitCode << ", value not stored";
@@ -783,7 +795,7 @@ namespace menus
 			}
 
 			if (plan.showOutput && !output.empty())
-				window->pushGui(new GuiMsgBox(window, output));
+				window->pushGui(new GuiMsgBox(window, outputText));
 			else if (!plan.failureMessage.empty())
 				window->displayNotificationMessage(plan.label.empty() ? plan.failureMessage : plan.failureMessage + ": " + plan.label);
 
@@ -794,9 +806,9 @@ namespace menus
 			writeStores(plan);
 
 		if (plan.showOutput && !output.empty())
-			window->pushGui(new GuiMsgBox(window, output));
+			window->pushGui(new GuiMsgBox(window, outputText));
 
-		if (!plan.message.empty())
+		if (!plan.message.empty() && !messageIntroducesOutput)
 			window->pushGui(new GuiMsgBox(window, plan.message));
 
 		if (plan.reboot == "notice")

@@ -66,7 +66,6 @@
 #include "menus/MenuConfig.h"
 #include <set> 
 
-#if !WIN32
 #include <vector>
 #include <string>
 #include <utility>
@@ -74,11 +73,7 @@
 #include <memory>
 #include <sstream>
 #include <cstdio>
-#endif
 
-#if WIN32
-#include "Win32ApiSystem.h"
-#endif
 
 #define fake_gettext_fade _("fade")
 #define fake_gettext_fastfade _("fast fade")
@@ -177,17 +172,6 @@ void GuiMenu::addDefaultMainMenuEntries()
 	// QUIT >
 
 	// KODI
-#ifdef _ENABLE_KODI_
-	if (SystemConf::getInstance()->getBool("kodi.enabled", true) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::KODI))
-		addEntry(_("KODI MEDIA CENTER").c_str(), false, [this] 
-	{ 
-		Window *window = mWindow;
-		delete this;
-		if (!ApiSystem::getInstance()->launchKodi(window))
-			LOG(LogWarning) << "Shutdown terminated with non-zero result!";
-
-	}, "iconKodi");	
-#endif
 
 	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) &&
 		SystemConf::getInstance()->getBool("global.retroachievements") &&
@@ -200,7 +184,6 @@ void GuiMenu::addDefaultMainMenuEntries()
 	
 	if (isFullUI)
 	{
-#if defined(BATOCERA) || defined(ROCKNIX)
 		addConfigMenuEntry(_("GAME SETTINGS"), "game-settings", "iconGames");
 		addEntry(GuiControllersSettings::getControllersSettingsLabel(), true, [window] { GuiControllersSettings::openControllersSettings(window); }, "iconControllers");
 		addEntry(_("USER INTERFACE SETTINGS").c_str(), true, [this] { openUISettings(); }, "iconUI");
@@ -208,33 +191,7 @@ void GuiMenu::addDefaultMainMenuEntries()
 		addConfigMenuEntry(_("SOUND SETTINGS"), "sound-settings", "iconSound");
 
 		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::WIFI))
-			addEntry(_("NETWORK SETTINGS").c_str(), true, [this] { openNetworkSettings(); }, "iconNetwork");
-#else
-		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::GAMESETTINGS))
-			addConfigMenuEntry(_("GAME SETTINGS"), "game-settings", "iconGames");
-
-		addEntry(_("USER INTERFACE SETTINGS").c_str(), true, [this] { openUISettings(); }, "iconUI");
-
-		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::GAMESETTINGS))		
-			addEntry(GuiControllersSettings::getControllersSettingsLabel(), true, [window] { GuiControllersSettings::openControllersSettings(window); }, "iconControllers");
-		else
-			addEntry(_("CONFIGURE INPUT"), true, [this] { openConfigInput(); }, "iconControllers");
-
-		addConfigMenuEntry(_("SOUND SETTINGS"), "sound-settings", "iconSound");
-		addEntry(_("GAME COLLECTION SETTINGS").c_str(), true, [this] { openCollectionSystemSettings(); }, "iconAdvanced");
-
-		if (!ApiSystem::getInstance()->isScriptingSupported(ApiSystem::GAMESETTINGS))
-		{
-			for (auto system : SystemData::sSystemVector)
-			{
-				if (system->isCollection() || system->getEmulators().size() == 0 || (system->getEmulators().size() == 1 && system->getEmulators().begin()->cores.size() <= 1))
-					continue;
-
-				addEntry(_("EMULATOR SETTINGS"), true, [this] { openEmulatorSettings(); }, "iconGames");
-				break;
-			}
-		}
-#endif
+			addConfigMenuEntry(_("NETWORK SETTINGS"), "network-settings", "iconNetwork");
 
 		addEntry(_("SCRAPER").c_str(), true, [this] { openScraperSettings(); }, "iconScraper");		
 
@@ -247,11 +204,7 @@ void GuiMenu::addDefaultMainMenuEntries()
 		addEntry(_("UNLOCK USER INTERFACE MODE").c_str(), true, [this] { exitKidMode(); }, "iconAdvanced");
 	}
 
-#ifdef WIN32
-	addEntry(_("QUIT"), !Settings::getInstance()->getBool("ShowOnlyExit") || !Settings::getInstance()->getBool("ShowExit"), [this] { openQuitMenu(); }, "iconQuit");
-#else
 	addEntry(_("QUIT").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
-#endif
 }
 
 // A row that opens a menu from menus.d. Left out, with an error in the log, if no menu file defines it.
@@ -318,7 +271,6 @@ void GuiMenu::registerMenuBuiltins()
 		[] { return GuiControllersSettings::getControllersSettingsLabel(); }, this);
 	MenuBuiltins::registerOpener("ui-settings", [this](Window*) { openUISettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("collections", [this](Window*) { openCollectionSystemSettings(); }, nullptr, this);
-	MenuBuiltins::registerOpener("network-settings", [this](Window*) { openNetworkSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("scraper", [this](Window*) { openScraperSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("system-information", [this](Window*) { openSystemInformations(); }, nullptr, this);
 	MenuBuiltins::registerOpener("unlock-ui-mode", [this](Window*) { exitKidMode(); }, nullptr, this);
@@ -332,11 +284,9 @@ void GuiMenu::registerMenuBuiltins()
 	}, nullptr, this);
 
 	// Submenus of System Settings and others, for later phases.
-	MenuBuiltins::registerOpener("services", [this](Window*) { openServicesSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("retroachievements-settings", [this](Window*) { openRetroachievementsSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("netplay-settings", [this](Window*) { openNetplaySettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("missing-bios", [this](Window*) { openMissingBiosSettings(); }, nullptr, this);
-	MenuBuiltins::registerOpener("format-drive", [this](Window*) { openFormatDriveSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("screensaver", [this](Window*) { openScreensaverOptions(); }, nullptr, this);
 	MenuBuiltins::registerOpener("input-config", [this](Window*) { openConfigInput(); }, nullptr, this);
 	MenuBuiltins::registerOpener("analog-sticks-led", [this](Window*) { openAnalogSticksLedControls(); }, nullptr, this);
@@ -348,19 +298,6 @@ void GuiMenu::registerMenuBuiltins()
 		window->pushGui(new GuiMenu(window, false));
 	}, this);
 
-#ifdef _ENABLE_KODI_
-	MenuBuiltins::registerRows("kodi", [this](menus::BuiltinRowContext& context)
-	{
-		std::string label = context.node->has("label") ? _(context.node->attr("label").c_str()) : _("KODI MEDIA CENTER");
-		context.menu->addEntry(label, false, [this]
-		{
-			Window *window = mWindow;
-			delete this;
-			if (!ApiSystem::getInstance()->launchKodi(window))
-				LOG(LogWarning) << "Shutdown terminated with non-zero result!";
-		}, context.node->attr("icon", "iconKodi"));
-	}, this);
-#endif
 }
 
 void GuiMenu::openScraperSettings()
@@ -516,299 +453,6 @@ void GuiMenu::exitKidMode()
 void GuiMenu::openSystemInformations()
 {
 	mWindow->pushGui(new GuiSystemInformation(mWindow));
-}
-
-void GuiMenu::openServicesSettings()
-{
-	auto s = new GuiSettings(mWindow, _("SERVICES").c_str());
-
-	auto services = ApiSystem::getInstance()->getServices();
-	for(unsigned int i = 0; i < services.size(); i++) {
-	  auto service_enabled = std::make_shared<SwitchComponent>(mWindow);
-	  service_enabled->setState(services[i].enabled);
-	  s->addWithLabel(services[i].name, service_enabled);
-	  service_enabled->setOnChangedCallback([services, i, service_enabled]()
-	  {
-	    ApiSystem::getInstance()->enableService(services[i].name, service_enabled->getState());
-	  });
-	}
-
-	mWindow->pushGui(s);
-}
-
-void GuiMenu::openDmdSettings()
-{
-	auto s = new GuiSettings(mWindow, _("DMD").c_str());
-	Window* window = mWindow;
-
-	// server
-	auto services = ApiSystem::getInstance()->getServices();
-	std::string current_server = "";
-	for(unsigned int i = 0; i < services.size(); i++) {
-	  if(services[i].enabled) {
-	    if(services[i].name == "dmd_real")      current_server = "dmd_real";
-	    if(services[i].name == "dmd_simulator") current_server = "dmd_simulator";
-	  }
-	}
-	auto server = std::make_shared< OptionListComponent<std::string> >(window, _("SERVER"), false);
-	server->addRange({ { _("DISABLED"), "" }, { _("DMDSERVER (for real dmd)"), "dmd_real" }, { _("SIMULATOR (for web dmd)"), "dmd_simulator" } }, current_server);
-	s->addWithDescription(_("SERVER"), _("dmd server"), server);
-
-	// format
-	auto format = std::make_shared< OptionListComponent<std::string> >(window, _("FORMAT"), false);
-	std::string current_format = SystemConf::getInstance()->get("dmd.format");
-	format->addRange({ { _("AUTO"), "" }, { "SD", "sd" }, { "HD", "hd" } }, current_format);
-	s->addWithDescription(_("FORMAT"), _("dmd matrix size"), format);
-
-	s->addGroup("ZEDMD");
-
-	// zedmd.brightness
-	auto zedmd_brightness = std::make_shared< OptionListComponent<std::string> >(window, _("BRIGHTNESS"), false);
-	std::string current_zedmd_brightness = SystemConf::getInstance()->get("dmd.zedmd.brightness");
-	zedmd_brightness->addRange({ { _("AUTO"), "" }, { "0", "0" }, { "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" }, { "5", "5" }, { "6", "6" }, { "7", "7" }, { "8", "8" }, { "9", "9" }, { "10", "10" }, { "11", "11" }, { "12", "12" }, { "13", "13" }, { "14", "14" }, { "15", "15" } }, current_zedmd_brightness);
-	s->addWithLabel(_("BRIGHTNESS"), zedmd_brightness);
-
-	s->addSaveFunc([window, server, format, zedmd_brightness, current_server, current_format, current_zedmd_brightness] {
-	  bool needRestart = false;
-	  bool needSave    = false;
-
-	  if(current_format != format->getSelected()) {
-	    SystemConf::getInstance()->set("dmd.format", format->getSelected());
-	    needSave = true;
-	  }
-	  if(current_zedmd_brightness != zedmd_brightness->getSelected()) {
-	    SystemConf::getInstance()->set("dmd.zedmd.brightness", zedmd_brightness->getSelected());
-	    needRestart = true;
-	    needSave = true;
-	  }
-
-	  if(server->getSelected() != current_server) {
-	    needRestart = true;
-	  }
-
-	  if(needSave) {
-	    SystemConf::getInstance()->saveSystemConf();
-	  }
-
-	  if(needRestart) {
-	    bool stopped = false;
-	    bool started = false;
-
-	    // stop the existing server
-	    if(current_server != "") {
-	      ApiSystem::getInstance()->enableService(current_server, false);
-	      stopped = true;
-	    }
-	    // start the new server
-	    if(server->getSelected() != "") {
-	      ApiSystem::getInstance()->enableService(server->getSelected(), true);
-	      started = true;
-	    }
-
-	    if(stopped && !started) {
-	      window->displayNotificationMessage(_U("\uF011  ") + _("DMDSERVER stopped"));
-	    } else if(stopped && started) {
-	      window->displayNotificationMessage(_U("\uF011  ") + _("DMDSERVER restarted"));
-	    } else if(!stopped && started) {
-	      window->displayNotificationMessage(_U("\uF011  ") + _("DMDSERVER started"));
-	    }
-	  }
-	});
-
-	window->pushGui(s);
-}
-
-void GuiMenu::openMultiScreensSettings()
-{
-	auto s = new GuiSettings(mWindow, _("MULTISCREENS").c_str());
-	Window* window = mWindow;
-
-#ifdef BATOCERA
-	s->addGroup(_("BACKGLASS / INFORMATION SCREEN"));
-	
-	// video device2
-	std::vector<std::string> availableVideo2 = ApiSystem::getInstance()->getAvailableVideoOutputDevices();
-	if (availableVideo2.size())
-	{
-	        if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::BACKGLASS)) {
-			// theme
-			auto themes = ApiSystem::getInstance()->backglassThemes();
-			auto selectedTheme = SystemConf::getInstance()->get("backglass.theme");
-			auto theme = std::make_shared<OptionListComponent<std::string> >(mWindow, _("THEME"), false);
-			
-			std::vector<std::string> themeList;
-			for (auto it = themes.begin(); it != themes.end(); it++)
-			  themeList.push_back(*it);
-			std::sort(themeList.begin(), themeList.end(), [](const std::string& a, const std::string& b) -> bool { return Utils::String::toLower(a).compare(Utils::String::toLower(b)) < 0; });
-
-			theme->add(_("AUTO"), "auto", selectedTheme == "" || selectedTheme == "auto");
-			for (auto themeName : themeList)
-			  theme->add(themeName, themeName, themeName == selectedTheme);
-			
-			s->addWithLabel(_("THEME"), theme);
-			s->addSaveFunc([theme]
-			{
-			  std::string oldTheme = SystemConf::getInstance()->get("backglass.theme");
-			  if (oldTheme != theme->getSelected()) {
-			    SystemConf::getInstance()->set("backglass.theme", theme->getSelected());
-			    SystemConf::getInstance()->saveSystemConf();
-			    ApiSystem::getInstance()->restartBackglass();
-			  }
-			});
-		}
-
-		auto optionsVideo2 = std::make_shared<OptionListComponent<std::string> >(mWindow, _("VIDEO OUTPUT"), false);
-		std::string currentDevice2 = SystemConf::getInstance()->get("global.videooutput2");
-		std::string currentDevice = SystemConf::getInstance()->get("global.videooutput");
-		if (currentDevice2.empty()) currentDevice2 = "auto";
-
-		bool vfound = false;
-		for (auto it = availableVideo2.begin(); it != availableVideo2.end(); it++)
-		{
-		        if(currentDevice == (*it)) continue; // ignore the device of the first screen
-			optionsVideo2->add((*it), (*it), currentDevice2 == (*it));
-			if (currentDevice2 == (*it))
-				vfound = true;
-		}
-
-		if (!vfound && currentDevice2 != "none")
-			optionsVideo2->add(currentDevice2, currentDevice2, true);
-		// add the none value
-		optionsVideo2->add(_("NONE"), "none", currentDevice2 == "none");
-
-		s->addWithLabel(_("VIDEO OUTPUT"), optionsVideo2);
-		s->addSaveFunc([this, optionsVideo2, currentDevice2, s] 
-		{
-			if (optionsVideo2->changed()) 
-			{
-				SystemConf::getInstance()->set("global.videooutput2", optionsVideo2->getSelected());
-				SystemConf::getInstance()->saveSystemConf();
-				s->setVariable("exitreboot", true);
-			}
-		});
-
-		// video resolution2
-		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RESOLUTION)) {
-		  auto videoModeOptionList2 = createVideoResolutionModeOptionList(mWindow, "es", "resolution2", optionsVideo2->getSelected() == "auto" ? "none" : optionsVideo2->getSelected());
-		  s->addWithDescription(_("VIDEO MODE"), _("Sets the display's resolution."), videoModeOptionList2);
-		  s->addSaveFunc([this, videoModeOptionList2, s] {
-		    if(videoModeOptionList2->changed()) {
-		      SystemConf::getInstance()->set("es.resolution2", videoModeOptionList2->getSelected());
-		      SystemConf::getInstance()->saveSystemConf();
-		      s->setVariable("exitreboot", true);
-		    }
-		  });
-		}
-
-		// video rotation2
-		auto optionsRotation2 = std::make_shared<OptionListComponent<std::string> >(mWindow, _("ROTATION"), false);
-
-		std::string selectedRotation2 = SystemConf::getInstance()->get("display.rotate2");
-		if (selectedRotation2.empty())
-		  selectedRotation2 = "auto";
-
-		optionsRotation2->add(_("AUTO"),          "auto", selectedRotation2 == "auto");
-		optionsRotation2->add(_("0 DEGREES"),        "0", selectedRotation2 == "0");
-		optionsRotation2->add(_("90 DEGREES"),       "1", selectedRotation2 == "1");
-		optionsRotation2->add(_("180 DEGREES"),      "2", selectedRotation2 == "2");
-		optionsRotation2->add(_("270 DEGREES"),      "3", selectedRotation2 == "3");
-
-		s->addWithLabel(_("SCREEN ROTATION"), optionsRotation2);
-
-		s->addSaveFunc([this, optionsRotation2, selectedRotation2, s]
-		{
-		  if (optionsRotation2->changed()) {
-		    SystemConf::getInstance()->set("display.rotate2", optionsRotation2->getSelected());
-		    SystemConf::getInstance()->saveSystemConf();
-		    s->setVariable("exitreboot", true);
-		  }
-		});
-	}
-
-	s->addGroup(_("DMD SCREEN"));
-
-	// video device3
-	std::vector<std::string> availableVideo3 = ApiSystem::getInstance()->getAvailableVideoOutputDevices();
-	if (availableVideo3.size())
-	{
-		auto optionsVideo3 = std::make_shared<OptionListComponent<std::string> >(mWindow, _("VIDEO OUTPUT"), false);
-		std::string currentDevice3 = SystemConf::getInstance()->get("global.videooutput3");
-		std::string currentDevice = SystemConf::getInstance()->get("global.videooutput");
-		if (currentDevice3.empty()) currentDevice3 = "auto";
-
-		bool vfound = false;
-		for (auto it = availableVideo3.begin(); it != availableVideo3.end(); it++)
-		{
-		        if(currentDevice == (*it)) continue; // ignore the device of the first screen
-			optionsVideo3->add((*it), (*it), currentDevice3 == (*it));
-			if (currentDevice3 == (*it))
-				vfound = true;
-		}
-
-		if (!vfound)
-			optionsVideo3->add(currentDevice3, currentDevice3, true);
-
-		s->addWithLabel(_("VIDEO OUTPUT"), optionsVideo3);
-		s->addSaveFunc([this, optionsVideo3, currentDevice3, s] 
-		{
-			if (optionsVideo3->changed()) 
-			{
-				SystemConf::getInstance()->set("global.videooutput3", optionsVideo3->getSelected());
-				SystemConf::getInstance()->saveSystemConf();
-				s->setVariable("exitreboot", true);
-			}
-		});
-
-		// video resolution3
-		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RESOLUTION)) {
-		  auto videoModeOptionList3 = createVideoResolutionModeOptionList(mWindow, "es", "resolution3", optionsVideo3->getSelected() == "auto" ? "none" : optionsVideo3->getSelected());
-		  s->addWithDescription(_("VIDEO MODE"), _("Sets the display's resolution."), videoModeOptionList3);
-		  s->addSaveFunc([this, videoModeOptionList3, s] {
-		    if(videoModeOptionList3->changed()) {
-		      SystemConf::getInstance()->set("es.resolution3", videoModeOptionList3->getSelected());
-		      SystemConf::getInstance()->saveSystemConf();
-		      s->setVariable("exitreboot", true);
-		    }
-		  });
-		}
-
-		// video rotation3
-		auto optionsRotation3 = std::make_shared<OptionListComponent<std::string> >(mWindow, _("ROTATION"), false);
-
-		std::string selectedRotation3 = SystemConf::getInstance()->get("display.rotate3");
-		if (selectedRotation3.empty())
-		  selectedRotation3 = "auto";
-
-		optionsRotation3->add(_("AUTO"),          "auto", selectedRotation3 == "auto");
-		optionsRotation3->add(_("0 DEGREES"),        "0", selectedRotation3 == "0");
-		optionsRotation3->add(_("90 DEGREES"),       "1", selectedRotation3 == "1");
-		optionsRotation3->add(_("180 DEGREES"),      "2", selectedRotation3 == "2");
-		optionsRotation3->add(_("270 DEGREES"),      "3", selectedRotation3 == "3");
-
-		s->addWithLabel(_("SCREEN ROTATION"), optionsRotation3);
-
-		s->addSaveFunc([this, optionsRotation3, selectedRotation3, s]
-		{
-		  if (optionsRotation3->changed()) 
-		    {
-		      SystemConf::getInstance()->set("display.rotate3", optionsRotation3->getSelected());
-		      SystemConf::getInstance()->saveSystemConf();
-		      s->setVariable("exitreboot", true);
-		    }
-		});
-	}
-#endif
-
-	s->onFinalize([s, window]
-	{
-	  if (s->getVariable("exitreboot") && Settings::getInstance()->getBool("ExitOnRebootRequired"))
-	    {
-	      Utils::Platform::quitES(Utils::Platform::QuitMode::QUIT);
-	      return;
-	    }
-	});
-
-	window->pushGui(s);
 }
 
 bool GuiMenu::checkNetwork()
@@ -1103,43 +747,21 @@ void GuiMenu::addFeatureItem(Window* window, GuiSettings* settings, const Custom
 	{
 		item->add(_("AUTO"), "auto", storedValue.empty() || storedValue == "auto");
 
-#if !defined(ROCKNIX)
-		auto shaders = ApiSystem::getInstance()->getShaderList(configName != "global" ? system : "", configName != "global" ? emulator : "", configName != "global" ? core : "");
-		if (shaders.size() > 0)
-		{
-#endif
 			item->add(_("NONE"), "none", storedValue == "none");
 
-#if !defined(ROCKNIX)
-			for (auto shader : shaders)
-			  item->add(pgettext("game_options", Utils::String::toUpper(shader).c_str()), shader, storedValue == shader);
-		}
-#else
 			std::string shader;
 			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
 				item->add(pgettext("game_options", Utils::String::toUpper(shader).c_str()), shader, storedValue == shader);
-#endif
 	}
 	else if (feat.preset == "videofilters")
 	{
 		item->add(_("AUTO"), "auto", storedValue.empty() || storedValue == "auto");
 
-#if !defined(ROCKNIX)
-		auto videofilters = ApiSystem::getInstance()->getVideoFilterList(configName != "global" ? system : "", configName != "global" ? emulator : "", configName != "global" ? core : "");
-		if (videofilters.size() > 0)
-		{
-#endif
 			item->add(_("NONE"), "none", storedValue == "none");
 
-#if !defined(ROCKNIX)
-			for (auto videofilter : videofilters)
-				item->add(pgettext("game_options", Utils::String::toUpper(videofilter).c_str()), videofilter, storedValue == videofilter);
-		}
-#else
 			std::string videofilter;
 			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
 				item->add(pgettext("game_options", Utils::String::toUpper(videofilter).c_str()), videofilter, storedValue == videofilter);
-#endif
 	}
 	else if (feat.preset == "decorations" || feat.preset == "bezel")
 	{
@@ -1396,109 +1018,6 @@ void GuiMenu::updateGameLists(Window* window, bool confirm)
 			ViewController::reloadAllGames(window, true, true, true);
 		}, 
 		_("NO"), nullptr));
-}
-
-void GuiMenu::openSystemEmulatorSettings(SystemData* system)
-{
-	auto theme = ThemeData::getMenuTheme();
-
-	GuiSettings* s = new GuiSettings(mWindow, system->getFullName().c_str());
-
-	auto emul_choice = std::make_shared<OptionListComponent<std::string>>(mWindow, _("Emulator"), false);
-	auto core_choice = std::make_shared<OptionListComponent<std::string>>(mWindow, _("Core"), false);
-
-	std::string currentEmul = system->getEmulator(false);
-	std::string defaultEmul = system->getDefaultEmulator();
-
-	emul_choice->add(_("AUTO"), "", false);
-
-	bool found = false;
-	for (auto emul : system->getEmulators())
-	{
-		if (emul.name == currentEmul)
-			found = true;
-
-		emul_choice->add(emul.name, emul.name, emul.name == currentEmul);
-	}
-
-	if (!found)
-		emul_choice->selectFirstItem();
-
-	ComponentListRow row;
-	row.addElement(std::make_shared<TextComponent>(mWindow, Utils::String::toUpper(_("Emulator")), theme->Text.font, theme->Text.color), true);
-	row.addElement(emul_choice, false);
-
-	s->addRow(row);
-
-	emul_choice->setSelectedChangedCallback([this, system, core_choice](std::string emulatorName)
-	{
-		std::string currentCore = system->getCore(false);
-		std::string defaultCore = system->getDefaultCore(emulatorName);
-
-		core_choice->clear();	
-		core_choice->add(_("AUTO"), "", false);
-
-		bool found = false;
-
-		for (auto& emulator : system->getEmulators())
-		{
-			if (emulatorName != emulator.name)
-				continue;
-			
-			for (auto core : emulator.cores)
-			{
-				core_choice->add(core.name, core.name, currentCore == core.name);
-				if (currentCore == core.name)
-					found = true;
-			}			
-		}
-	
-		if (!found)
-			core_choice->selectFirstItem();
-		else
-			core_choice->invalidate();
-	});
-
-	row.elements.clear();
-	row.addElement(std::make_shared<TextComponent>(mWindow, Utils::String::toUpper(_("Core")), theme->Text.font, theme->Text.color), true);
-	row.addElement(core_choice, false);
-	s->addRow(row);
-
-	// force change event to load core list
-	emul_choice->invalidate();
-
-
-	s->addSaveFunc([system, emul_choice, core_choice]
-	{
-		Settings::getInstance()->setString(system->getName() + ".emulator", emul_choice->getSelected());
-		Settings::getInstance()->setString(system->getName() + ".core", core_choice->getSelected());
-	});
-
-	mWindow->pushGui(s);
-}
-
-void GuiMenu::openEmulatorSettings()
-{
-	GuiSettings* configuration = new GuiSettings(mWindow, _("EMULATOR SETTINGS").c_str());
-
-	Window* window = mWindow;
-
-	// For each activated system
-	for (auto system : SystemData::sSystemVector)
-	{
-		if (system->isCollection())
-			continue;
-
-		if (system->getEmulators().size() == 0)
-			continue;
-
-		if (system->getEmulators().size() == 1 && system->getEmulators().cbegin()->cores.size() <= 1)
-			continue;
-
-		configuration->addEntry(system->getFullName(), true, [this, system] { openSystemEmulatorSettings(system); });
-	}
-
-	window->pushGui(configuration);
 }
 
 struct ThemeConfigOption
@@ -1926,63 +1445,6 @@ void GuiMenu::openThemeConfiguration(Window* mWindow, GuiComponent* s, std::shar
 				if (Settings::getInstance()->setString(system->getName() + ".ShowCheevosIcon", showCheevos->getSelected()))
 					themeconfig->setVariable("reloadAll", true);
 			});
-#if !defined(ROCKNIX)
-		// Show gun icons
-		auto defGI = Settings::getInstance()->getBool("ShowGunIconOnGames") ? _("YES") : _("NO");
-		auto curGI = Settings::getInstance()->getString(system->getName() + ".ShowGunIconOnGames");
-		auto showGun = std::make_shared<OptionListComponent<std::string>>(mWindow, _("SHOW GUN ICON"), false);
-		showGun->add(_("AUTO"), "", curGI == "" || curGI == "auto");
-		showGun->add(_("YES"), "1", curGI == "1");
-		showGun->add(_("NO"), "0", curGI == "0");
-		themeconfig->addWithDescription(_("SHOW GUN ICON"), _("DEFAULT VALUE") + " : " + defGI, showGun);
-		themeconfig->addSaveFunc([themeconfig, showGun, system]
-			{
-				if (Settings::getInstance()->setString(system->getName() + ".ShowGunIconOnGames", showGun->getSelected()))
-					themeconfig->setVariable("reloadAll", true);
-			});
-
-		// Show wheel icons
-		auto defWI = Settings::getInstance()->getBool("ShowWheelIconOnGames") ? _("YES") : _("NO");
-		auto curWI = Settings::getInstance()->getString(system->getName() + ".ShowWheelIconOnGames");
-		auto showWheel = std::make_shared<OptionListComponent<std::string>>(mWindow, _("SHOW WHEEL ICON"), false);
-		showWheel->add(_("AUTO"), "", curWI == "" || curWI == "auto");
-		showWheel->add(_("YES"), "1", curWI == "1");
-		showWheel->add(_("NO"), "0", curWI == "0");
-		themeconfig->addWithDescription(_("SHOW WHEEL ICON"), _("DEFAULT VALUE") + " : " + defWI, showWheel);
-		themeconfig->addSaveFunc([themeconfig, showWheel, system]
-			{
-				if (Settings::getInstance()->setString(system->getName() + ".ShowWheelIconOnGames", showWheel->getSelected()))
-					themeconfig->setVariable("reloadAll", true);
-			});
-
-		// Show trackball icons
-		auto defTI = Settings::getInstance()->getBool("ShowTrackballIconOnGames") ? _("YES") : _("NO");
-		auto curTI = Settings::getInstance()->getString(system->getName() + ".ShowTrackballIconOnGames");
-		auto showTrackball = std::make_shared<OptionListComponent<std::string>>(mWindow, _("SHOW TRACKBALL ICON"), false);
-		showTrackball->add(_("AUTO"), "", curTI == "" || curTI == "auto");
-		showTrackball->add(_("YES"), "1", curTI == "1");
-		showTrackball->add(_("NO"), "0", curTI == "0");
-		themeconfig->addWithDescription(_("SHOW TRACKBALL ICON"), _("DEFAULT VALUE") + " : " + defTI, showTrackball);
-		themeconfig->addSaveFunc([themeconfig, showTrackball, system]
-			{
-				if (Settings::getInstance()->setString(system->getName() + ".ShowTrackballIconOnGames", showTrackball->getSelected()))
-					themeconfig->setVariable("reloadAll", true);
-			});
-
-		// Show spinner icons
-		auto defSI = Settings::getInstance()->getBool("ShowSpinnerIconOnGames") ? _("YES") : _("NO");
-		auto curSI = Settings::getInstance()->getString(system->getName() + ".ShowSpinnerIconOnGames");
-		auto showSpinner = std::make_shared<OptionListComponent<std::string>>(mWindow, _("SHOW SPINNER ICON"), false);
-		showSpinner->add(_("AUTO"), "", curSI == "" || curSI == "auto");
-		showSpinner->add(_("YES"), "1", curSI == "1");
-		showSpinner->add(_("NO"), "0", curSI == "0");
-		themeconfig->addWithDescription(_("SHOW SPINNER ICON"), _("DEFAULT VALUE") + " : " + defSI, showSpinner);
-		themeconfig->addSaveFunc([themeconfig, showSpinner, system]
-			{
-				if (Settings::getInstance()->setString(system->getName() + ".ShowSpinnerIconOnGames", showSpinner->getSelected()))
-					themeconfig->setVariable("reloadAll", true);
-			});
-#endif
 		// Show filenames
 		auto defFn = Settings::getInstance()->getBool("ShowFilenames") ? _("YES") : _("NO");
 		auto curFn = Settings::getInstance()->getString(system->getName() + ".ShowFilenames");
@@ -2298,7 +1760,6 @@ void GuiMenu::openUISettings()
 		}		
 	}
 
-#if defined(ROCKNIX)
 	s->addGroup(_("CONTROL OPTIONS"));
 	auto invertJoy = std::make_shared<SwitchComponent>(mWindow);
 	invertJoy->setState(Settings::getInstance()->getBool("InvertButtons"));
@@ -2332,7 +1793,6 @@ void GuiMenu::openUISettings()
 				s->setVariable("reloadAll", true);
 		});
 	};
-#endif
 	s->addGroup(_("DISPLAY OPTIONS"));
 	s->addEntry(_("SCREENSAVER SETTINGS"), true, std::bind(&GuiMenu::openScreensaverOptions, this));
 	s->addOptionList(_("LIST TRANSITION"), { { _("auto"), "auto" },{ _("fade"), "fade" },{ _("slide"), "slide" },{ _("fade & slide"), "fade & slide" },{ _("instant"), "instant" } }, "TransitionStyle", true);
@@ -2347,9 +1807,7 @@ void GuiMenu::openUISettings()
 		s->addOptionList(_("SHOW BATTERY STATUS"), { { _("NO"), "" },{ _("ICON"), "icon" },{ _("ICON AND TEXT"), "text" } }, "ShowBattery", true);
 
 	s->addGroup(_("GAMELIST OPTIONS"));
-#if defined(ROCKNIX)
 	s->addSwitch(_("SHOW VIDEO PREVIEWS"), "ShowVideoPreviews", true, [s] { s->setVariable("reloadAll", true); });
-#endif
 	s->addSwitch(_("SHOW FAVORITES ON TOP"), "FavoritesFirst", true, [s] { s->setVariable("reloadAll", true); });
 	s->addSwitch(_("SHOW HIDDEN FILES"), "ShowHiddenFiles", true, [s] { s->setVariable("reloadAll", true); });
 	s->addOptionList(_("SHOW FOLDERS"), { { _("always"), "always" },{ _("never") , "never" },{ _("having multiple games"), "having multiple games" } }, "FolderViewMode", true, [s] { s->setVariable("reloadAll", true); });
@@ -2371,12 +1829,6 @@ void GuiMenu::openUISettings()
 	s->addSwitch(_("SHOW SAVESTATE ICON"), "ShowSaveStates", true, [s] { s->setVariable("reloadAll", true); });
 	s->addSwitch(_("SHOW MANUAL ICON"), "ShowManualIcon", true, [s] { s->setVariable("reloadAll", true); });	
 	s->addSwitch(_("SHOW RETROACHIEVEMENTS ICON"), "ShowCheevosIcon", true, [s] { s->setVariable("reloadAll", true); });
-#if !defined(ROCKNIX)
-	s->addSwitch(_("SHOW GUN ICON"), "ShowGunIconOnGames", true, [s] { s->setVariable("reloadAll", true); });
-	s->addSwitch(_("SHOW WHEEL ICON"), "ShowWheelIconOnGames", true, [s] { s->setVariable("reloadAll", true); });
-	s->addSwitch(_("SHOW TRACKBALL ICON"), "ShowTrackballIconOnGames", true, [s] { s->setVariable("reloadAll", true); });
-	s->addSwitch(_("SHOW SPINNER ICON"), "ShowSpinnerIconOnGames", true, [s] { s->setVariable("reloadAll", true); });
-#endif
 	s->onFinalize([s, pthis, window]
 	{
 		if (s->getVariable("reloadCollections"))
@@ -2398,483 +1850,6 @@ void GuiMenu::openUISettings()
 	mWindow->pushGui(s);
 }
 
-// Provides a complete list of ISO 3166-1 alpha-2 country codes.
-std::vector<std::pair<std::string, std::string>> getCountryCodes()
-{
-    return {
-        { "AF", "Afghanistan" }, { "AX", "Åland Islands" }, { "AL", "Albania" }, { "DZ", "Algeria" }, { "AS", "American Samoa" },
-        { "AD", "Andorra" }, { "AO", "Angola" }, { "AI", "Anguilla" }, { "AQ", "Antarctica" }, { "AG", "Antigua and Barbuda" },
-        { "AR", "Argentina" }, { "AM", "Armenia" }, { "AW", "Aruba" }, { "AU", "Australia" }, { "AT", "Austria" },
-        { "AZ", "Azerbaijan" }, { "BS", "Bahamas" }, { "BH", "Bahrain" }, { "BD", "Bangladesh" }, { "BB", "Barbados" },
-        { "BY", "Belarus" }, { "BE", "Belgium" }, { "BZ", "Belize" }, { "BJ", "Benin" }, { "BM", "Bermuda" },
-        { "BT", "Bhutan" }, { "BO", "Bolivia" }, { "BQ", "Bonaire, Sint Eustatius and Saba" }, { "BA", "Bosnia and Herzegovina" }, { "BW", "Botswana" },
-        { "BV", "Bouvet Island" }, { "BR", "Brazil" }, { "IO", "British Indian Ocean Territory" }, { "BN", "Brunei Darussalam" }, { "BG", "Bulgaria" },
-        { "BF", "Burkina Faso" }, { "BI", "Burundi" }, { "CV", "Cabo Verde" }, { "KH", "Cambodia" }, { "CM", "Cameroon" },
-        { "CA", "Canada" }, { "KY", "Cayman Islands" }, { "CF", "Central African Republic" }, { "TD", "Chad" }, { "CL", "Chile" },
-        { "CN", "China" }, { "CX", "Christmas Island" }, { "CC", "Cocos (Keeling) Islands" }, { "CO", "Colombia" }, { "KM", "Comoros" },
-        { "CG", "Congo" }, { "CD", "Congo, Democratic Republic of the" }, { "CK", "Cook Islands" }, { "CR", "Costa Rica" }, { "CI", "Côte d'Ivoire" },
-        { "HR", "Croatia" }, { "CU", "Cuba" }, { "CW", "Curaçao" }, { "CY", "Cyprus" }, { "CZ", "Czechia" },
-        { "DK", "Denmark" }, { "DJ", "Djibouti" }, { "DM", "Dominica" }, { "DO", "Dominican Republic" }, { "EC", "Ecuador" },
-        { "EG", "Egypt" }, { "SV", "El Salvador" }, { "GQ", "Equatorial Guinea" }, { "ER", "Eritrea" }, { "EE", "Estonia" },
-        { "SZ", "Eswatini" }, { "ET", "Ethiopia" }, { "FK", "Falkland Islands (Malvinas)" }, { "FO", "Faroe Islands" }, { "FJ", "Fiji" },
-        { "FI", "Finland" }, { "FR", "France" }, { "GF", "French Guiana" }, { "PF", "French Polynesia" }, { "TF", "French Southern Territories" },
-        { "GA", "Gabon" }, { "GM", "Gambia" }, { "GE", "Georgia" }, { "DE", "Germany" }, { "GH", "Ghana" },
-        { "GI", "Gibraltar" }, { "GR", "Greece" }, { "GL", "Greenland" }, { "GD", "Grenada" }, { "GP", "Guadeloupe" },
-        { "GU", "Guam" }, { "GT", "Guatemala" }, { "GG", "Guernsey" }, { "GN", "Guinea" }, { "GW", "Guinea-Bissau" },
-        { "GY", "Guyana" }, { "HT", "Haiti" }, { "HM", "Heard Island and McDonald Islands" }, { "VA", "Holy See" }, { "HN", "Honduras" },
-        { "HK", "Hong Kong" }, { "HU", "Hungary" }, { "IS", "Iceland" }, { "IN", "India" }, { "ID", "Indonesia" },
-        { "IR", "Iran" }, { "IQ", "Iraq" }, { "IE", "Ireland" }, { "IM", "Isle of Man" }, { "IL", "Israel" },
-        { "IT", "Italy" }, { "JM", "Jamaica" }, { "JP", "Japan" }, { "JE", "Jersey" }, { "JO", "Jordan" },
-        { "KZ", "Kazakhstan" }, { "KE", "Kenya" }, { "KI", "Kiribati" }, { "KP", "Korea, Democratic People's Republic of" }, { "KR", "Korea, Republic of" },
-        { "KW", "Kuwait" }, { "KG", "Kyrgyzstan" }, { "LA", "Lao People's Democratic Republic" }, { "LV", "Latvia" }, { "LB", "Lebanon" },
-        { "LS", "Lesotho" }, { "LR", "Liberia" }, { "LY", "Libya" }, { "LI", "Liechtenstein" }, { "LT", "Lithuania" },
-        { "LU", "Luxembourg" }, { "MO", "Macao" }, { "MG", "Madagascar" }, { "MW", "Malawi" }, { "MY", "Malaysia" },
-        { "MV", "Maldives" }, { "ML", "Mali" }, { "MT", "Malta" }, { "MH", "Marshall Islands" }, { "MQ", "Martinique" },
-        { "MR", "Mauritania" }, { "MU", "Mauritius" }, { "YT", "Mayotte" }, { "MX", "Mexico" }, { "FM", "Micronesia" },
-        { "MD", "Moldova" }, { "MC", "Monaco" }, { "MN", "Mongolia" }, { "ME", "Montenegro" }, { "MS", "Montserrat" },
-        { "MA", "Morocco" }, { "MZ", "Mozambique" }, { "MM", "Myanmar" }, { "NA", "Namibia" }, { "NR", "Nauru" },
-        { "NP", "Nepal" }, { "NL", "Netherlands" }, { "NC", "New Caledonia" }, { "NZ", "New Zealand" }, { "NI", "Nicaragua" },
-        { "NE", "Niger" }, { "NG", "Nigeria" }, { "NU", "Niue" }, { "NF", "Norfolk Island" }, { "MK", "North Macedonia" },
-        { "MP", "Northern Mariana Islands" }, { "NO", "Norway" }, { "OM", "Oman" }, { "PK", "Pakistan" }, { "PW", "Palau" },
-        { "PS", "Palestine, State of" }, { "PA", "Panama" }, { "PG", "Papua New Guinea" }, { "PY", "Paraguay" }, { "PE", "Peru" },
-        { "PH", "Philippines" }, { "PN", "Pitcairn" }, { "PL", "Poland" }, { "PT", "Portugal" }, { "PR", "Puerto Rico" },
-        { "QA", "Qatar" }, { "RE", "Réunion" }, { "RO", "Romania" }, { "RU", "Russian Federation" }, { "RW", "Rwanda" },
-        { "BL", "Saint Barthélemy" }, { "SH", "Saint Helena, Ascension and Tristan da Cunha" }, { "KN", "Saint Kitts and Nevis" }, { "LC", "Saint Lucia" }, { "MF", "Saint Martin (French part)" },
-        { "PM", "Saint Pierre and Miquelon" }, { "VC", "Saint Vincent and the Grenadines" }, { "WS", "Samoa" }, { "SM", "San Marino" }, { "ST", "Sao Tome and Principe" },
-        { "SA", "Saudi Arabia" }, { "SN", "Senegal" }, { "RS", "Serbia" }, { "SC", "Seychelles" }, { "SL", "Sierra Leone" },
-        { "SG", "Singapore" }, { "SX", "Sint Maarten (Dutch part)" }, { "SK", "Slovakia" }, { "SI", "Slovenia" }, { "SB", "Solomon Islands" },
-        { "SO", "Somalia" }, { "ZA", "South Africa" }, { "GS", "South Georgia and the South Sandwich Islands" }, { "SS", "South Sudan" }, { "ES", "Spain" },
-        { "LK", "Sri Lanka" }, { "SD", "Sudan" }, { "SR", "Suriname" }, { "SJ", "Svalbard and Jan Mayen" }, { "SE", "Sweden" },
-        { "CH", "Switzerland" }, { "SY", "Syrian Arab Republic" }, { "TW", "Taiwan" }, { "TJ", "Tajikistan" }, { "TZ", "Tanzania" },
-        { "TH", "Thailand" }, { "TL", "Timor-Leste" }, { "TG", "Togo" }, { "TK", "Tokelau" }, { "TO", "Tonga" },
-        { "TT", "Trinidad and Tobago" }, { "TN", "Tunisia" }, { "TR", "Turkey" }, { "TM", "Turkmenistan" }, { "TC", "Turks and Caicos Islands" },
-        { "TV", "Tuvalu" }, { "UG", "Uganda" }, { "UA", "Ukraine" }, { "AE", "United Arab Emirates" }, { "GB", "United Kingdom" },
-        { "US", "United States of America" }, { "UM", "United States Minor Outlying Islands" }, { "UY", "Uruguay" }, { "UZ", "Uzbekistan" }, { "VU", "Vanuatu" },
-        { "VE", "Venezuela" }, { "VN", "Viet Nam" }, { "VG", "Virgin Islands (British)" }, { "VI", "Virgin Islands (U.S.)" }, { "WF", "Wallis and Futuna" },
-        { "EH", "Western Sahara" }, { "YE", "Yemen" }, { "ZM", "Zambia" }, { "ZW", "Zimbabwe" }
-    };
-}
-
-void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
-{
-	bool baseWifiEnabled = SystemConf::getInstance()->getBool("wifi.enabled");
-	bool baseAdhocEnabled = SystemConf::getInstance()->getBool("wifi.adhoc.enabled");
-
-	auto theme = ThemeData::getMenuTheme();
-	std::shared_ptr<Font> font = theme->Text.font;
-	unsigned int color = theme->Text.color;
-
-	Window *window = mWindow;
-
-	auto s = new GuiSettings(mWindow, _("NETWORK SETTINGS").c_str());
-	s->addGroup(_("INFORMATION"));
-
-	auto ips = ApiSystem::getInstance()->getIpAddresses();
-	if (ips.empty()) {
-		s->addWithLabel(_("IP ADDRESS"), std::make_shared<TextComponent>(mWindow, _("NOT CONNECTED"), font, color));
-	}
-	else if (ips.size() == 1) {
-		s->addWithLabel(_("IP ADDRESS"), std::make_shared<TextComponent>(mWindow, ips[0], font, color));
-	}
-	else {
-		ComponentListRow row;
-
-		auto ipLabel = std::make_shared<TextComponent>(mWindow, _("IP ADDRESS"), font, color);
-		row.addElement(ipLabel, true);
-
-		auto ipValue = std::make_shared<TextComponent>(mWindow, ips[0] + " (+)", font, color);
-		row.addElement(ipValue, false);
-
-		row.makeAcceptInputHandler([this, ips] {
-			std::string ipList = _("AVAILABLE IP ADDRESSES:\n\n");
-			for (const auto& ip : ips) {
-				ipList += ip + "\n";
-			}
-			ipList.pop_back();
-
-			mWindow->pushGui(new GuiMsgBox(mWindow, ipList, _("OK"), nullptr));
-		});
-
-		s->addRow(row);
-	}
-
-	auto status = std::make_shared<TextComponent>(mWindow, ApiSystem::getInstance()->ping() ? _("CONNECTED") : _("NOT CONNECTED"), font, color);
-	s->addWithLabel(_("INTERNET STATUS"), status);
-
-	// Network Indicator
-	auto networkIndicator = std::make_shared<SwitchComponent>(mWindow);
-	networkIndicator->setState(Settings::getInstance()->getBool("ShowNetworkIndicator"));
-	s->addWithLabel(_("SHOW NETWORK INDICATOR"), networkIndicator);
-	s->addSaveFunc([networkIndicator] { Settings::getInstance()->setBool("ShowNetworkIndicator", networkIndicator->getState()); });
-
-	s->addGroup(_("SETTINGS"));
-
-#if !WIN32
-	// Hostname
-	s->addInputTextConfigRow(_("HOSTNAME"), "system.hostname", false);
-#endif
-
-	// Wifi enable
-	auto enable_wifi = std::make_shared<SwitchComponent>(mWindow);
-	enable_wifi->setState(baseWifiEnabled);
-	s->addWithLabel(_("ENABLE WI-FI"), enable_wifi, selectWifiEnable);
-
-#ifdef RK3399
-        // Add option to disable RG552 wifi gpio
-        auto internal_wifi = std::make_shared<SwitchComponent>(mWindow);
-        bool internalmoduleEnabled = SystemConf::getInstance()->get("internal.wifi") == "1";
-        internal_wifi->setState(internalmoduleEnabled);
-        s->addWithLabel(_("ENABLE WIFI GPIO"), internal_wifi);
-        internal_wifi->setOnChangedCallback([internal_wifi] {
-                if (internal_wifi->getState() == false) {
-                        Utils::Platform::runSystemCommand("/usr/bin/internalwifi disable", "", nullptr);
-                } else {
-                        Utils::Platform::runSystemCommand("/usr/bin/internalwifi enable", "", nullptr);
-                }
-                bool internalwifi = internal_wifi->getState();
-                SystemConf::getInstance()->set("internal.wifi", internalwifi ? "1" : "0");
-        });
-#endif
-
-	// window, title, settingstring,
-	const std::string baseSSID = SystemConf::getInstance()->get("wifi.ssid");
-	const std::string baseKEY = SystemConf::getInstance()->get("wifi.key");
-#if !WIN32
-	const std::string baseCountry = SystemConf::getInstance()->get("wifi.country");
-#endif
-
-	// Adhoc mode options
-	auto enable_adhoc = std::make_shared<SwitchComponent>(mWindow);
-	enable_adhoc->setState(baseAdhocEnabled);
-
-	if (baseWifiEnabled)
-	{
-		if (!baseAdhocEnabled)
-		{
-			s->addEntry(_("WI-FI NETWORKS"), true, [this] { mWindow->pushGui(new GuiWifi(mWindow, _("WI-FI NETWORKS"))); });
-#if !WIN32
-		        // Batocera-specific WI-FI COUNTRY option
-		        auto country_codes = getCountryCodes();
-		        auto country = std::make_shared<OptionListComponent<std::string>>(mWindow, _("WI-FI COUNTRY"), false);
-
-		        country->add(_("N/A"), "", baseCountry.empty());
-
-		        for (auto it = country_codes.cbegin(); it != country_codes.cend(); ++it)
-		            country->add(it->second, it->first, baseCountry == it->first);
-
-		        if (country->getSelectedObjects().size() == 0)
-		            country->selectFirstItem();
-
-		        s->addWithLabel(_("WI-FI COUNTRY"), country);
-		        s->addSaveFunc([country] { SystemConf::getInstance()->set("wifi.country", country->getSelected()); });
-#endif
-		}
-
-		if (ApiSystem::getInstance()->isWifiAPModeSupported())
-			s->addWithLabel(_("LOCAL PLAY MODE"), enable_adhoc, selectAdhocEnable);
-	}
-
-	auto optionsAdhocID = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LOCAL PLAY ID"), false);
-	std::string selectedAdhocID = SystemConf::getInstance()->get("wifi.adhoc.id");
-
-	if (selectedAdhocID.empty())
-		selectedAdhocID = "1";
-
-	optionsAdhocID->add(_("1 (HOST)"),"1", selectedAdhocID == "1");
-	optionsAdhocID->add(_("2 (CLIENT 1)"),"2", selectedAdhocID == "2");
-	optionsAdhocID->add(_("3 (CLIENT 2)"),"3", selectedAdhocID == "3");
-	optionsAdhocID->add(_("4 (CLIENT 3)"),"4", selectedAdhocID == "4");
-
-	if (baseAdhocEnabled)
-	{
-		s->addWithLabel(_("LOCAL PLAY ID"), optionsAdhocID);
-		s->addSaveFunc([optionsAdhocID] { SystemConf::getInstance()->set("wifi.adhoc.id", optionsAdhocID->getSelected()); });
-	}
-
-
-	s->addSaveFunc([baseWifiEnabled, baseSSID, baseKEY,
-#if !WIN32
-	baseCountry,
-#endif
-	enable_wifi, window]
-	{
-		bool wifienabled = enable_wifi->getState();
-
-		SystemConf::getInstance()->setBool("wifi.enabled", wifienabled);
-
-		if (wifienabled)
-		{
-			std::string newSSID = SystemConf::getInstance()->get("wifi.ssid");
-			std::string newKey = SystemConf::getInstance()->get("wifi.key");
-#if !WIN32
-			std::string newCountry = SystemConf::getInstance()->get("wifi.country");
-
-			if (baseCountry != newCountry || !baseWifiEnabled)
-			{
-				if (ApiSystem::getInstance()->enableWifi(newSSID, newKey, newCountry))
-					window->pushGui(new GuiMsgBox(window, _("WI-FI ENABLED")));
-				else
-					window->pushGui(new GuiMsgBox(window, _("WI-FI CONFIGURATION ERROR")));
-			}
-#else
-			if (!baseWifiEnabled)
-			{
-				if (ApiSystem::getInstance()->enableWifi(newSSID, newKey))
-					window->pushGui(new GuiMsgBox(window, _("WI-FI ENABLED")));
-				else
-					window->pushGui(new GuiMsgBox(window, _("WI-FI CONFIGURATION ERROR")));
-			}
-#endif
-		}
-		else if (baseWifiEnabled)
-			ApiSystem::getInstance()->disableWifi();
-	});
-
-	enable_wifi->setOnChangedCallback([this, s, baseWifiEnabled, enable_wifi, baseAdhocEnabled, enable_adhoc]()
-	{
-		bool wifienabled = enable_wifi->getState();
-		bool adhocenabled = enable_adhoc->getState();
-		if (baseWifiEnabled != wifienabled || baseAdhocEnabled != adhocenabled)
-		{
-			SystemConf::getInstance()->setBool("wifi.enabled", wifienabled);
-
-			if (wifienabled)
-			{
-#if !WIN32
-				std::string country = SystemConf::getInstance()->get("wifi.country");
-				ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"), country);
-#else
-				ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"));
-#endif
-			}
-			else
-				ApiSystem::getInstance()->disableWifi();
-
-			delete s;
-			openNetworkSettings(true);
-		}
-	});
-
-	enable_adhoc->setOnChangedCallback([this, s, baseAdhocEnabled, baseWifiEnabled, enable_wifi, enable_adhoc, optionsAdhocID, selectedAdhocID]
-	{
-		bool wifienabled = enable_wifi->getState();
-		bool adhocenabled = enable_adhoc->getState();
-
-		SystemConf::getInstance()->set("wifi.adhoc.id", optionsAdhocID->getSelected());
-
-		SystemConf::getInstance()->set("global.netplay.host", "192.168.80.1");
-		SystemConf::getInstance()->set("global.netplay.port", "55435");
-		SystemConf::getInstance()->set("global.netplay.relay", "none");
-
-		SystemConf::getInstance()->setBool("wifi.adhoc.enabled", adhocenabled);
-		SystemConf::getInstance()->saveSystemConf();
-
-		if (wifienabled)
-		{
-			ApiSystem::getInstance()->disableWifi();
-#if !WIN32
-			ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"), SystemConf::getInstance()->get("wifi.country"));
-#else
-			ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"));
-#endif
-		}
-
-		delete s;
-		openNetworkSettings(false, true);
-	});
-
-	// NETWORK SERVICES
-	s->addGroup(_("NETWORK SERVICES"));
-
-       auto sshd_enabled = std::make_shared<SwitchComponent>(mWindow);
-	bool sshbaseEnabled = SystemConf::getInstance()->get("ssh.enabled") == "1";
-	sshd_enabled->setState(sshbaseEnabled);
-	s->addWithLabel(_("ENABLE SSH"), sshd_enabled);
-	sshd_enabled->setOnChangedCallback([sshd_enabled] {
-		if (sshd_enabled->getState() == false) {
-			Utils::Platform::runSystemCommand("systemctl stop sshd", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl disable sshd", "", nullptr);
-			Utils::Platform::runSystemCommand("rm /storage/.cache/services/sshd.conf", "", nullptr);
-		} else {
-			Utils::Platform::runSystemCommand("mkdir -p /storage/.cache/services/", "", nullptr);
-			Utils::Platform::runSystemCommand("touch /storage/.cache/services/sshd.conf", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl enable sshd", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl start sshd", "", nullptr);
-						}
-			bool sshenabled = sshd_enabled->getState();
-			SystemConf::getInstance()->set("ssh.enabled", sshenabled ? "1" : "0");
-		});
-
-       auto samba_enabled = std::make_shared<SwitchComponent>(mWindow);
-	bool smbbaseEnabled = SystemConf::getInstance()->get("samba.enabled") == "1";
-	samba_enabled->setState(smbbaseEnabled);
-	s->addWithLabel(_("ENABLE SAMBA"), samba_enabled);
-	samba_enabled->setOnChangedCallback([samba_enabled] {
-		if (samba_enabled->getState() == false) {
-			Utils::Platform::runSystemCommand("systemctl stop nmbd", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl stop smbd", "", nullptr);
-			Utils::Platform::runSystemCommand("rm /storage/.cache/services/smb.conf", "", nullptr);
-		} else {
-			Utils::Platform::runSystemCommand("mkdir -p /storage/.cache/services/", "", nullptr);
-			Utils::Platform::runSystemCommand("touch /storage/.cache/services/smb.conf", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl start nmbd", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl start smbd", "", nullptr);
-						}
-			bool sambaenabled = samba_enabled->getState();
-			SystemConf::getInstance()->set("samba.enabled", sambaenabled ? "1" : "0");
-		});
-
-	auto simple_http_enabled = std::make_shared<SwitchComponent>(mWindow);
-	bool simplehttpEnabled = SystemConf::getInstance()->get("simplehttp.enabled") == "1";
-	simple_http_enabled->setState(simplehttpEnabled);
-	s->addWithLabel(_("ENABLE SIMPLE HTTP SERVER"), simple_http_enabled);
-	simple_http_enabled->setOnChangedCallback([simple_http_enabled] {
-		if(simple_http_enabled->getState() == false) {
-			Utils::Platform::runSystemCommand("systemctl disable --now simple-http-server", "", nullptr);
-		} else {
-			Utils::Platform::runSystemCommand("systemctl enable --now simple-http-server", "", nullptr);
-		}
-		bool simplehttpenabled = simple_http_enabled->getState();
-		SystemConf::getInstance()->set("simplehttp.enabled", simplehttpenabled ? "1" : "0");
-	});
-
-	const std::string usbGadgetScript = "/usr/bin/usbgadget";
-	auto optionsUSBGadget = std::make_shared<OptionListComponent<std::string> >(mWindow, _("USB GADGET FUNCTION"), false);
-	std::string selectedUSBGadget = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/usbgadget)"));
-	if (selectedUSBGadget.empty())
-		selectedUSBGadget = "disabled";
-
-	std::string a;
-	for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/usbgadget --options)")); getline(ss, a, ' '); ) {
-		optionsUSBGadget->add(a, a, a == selectedUSBGadget);
-	}
-	s->addWithLabel(_("USB GADGET FUNCTION"), optionsUSBGadget);
-
-	s->addSaveFunc([this, window, usbGadgetScript, optionsUSBGadget, selectedUSBGadget] {
-		if (optionsUSBGadget->changed()) {
-			Utils::Platform::runSystemCommand(usbGadgetScript + " " + optionsUSBGadget->getSelected(), "", nullptr);
-			if (optionsUSBGadget->getSelected() == "network") {
-				std::string usbip = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/usbgadget address)"));
-				mWindow->pushGui(new GuiMsgBox(mWindow, _("USB Networking enabled, the device IP is ") + usbip, _("OK"), nullptr));
-			}
-		}
-	});
-
-	// CLOUD SERVICES
-	s->addGroup(_("CLOUD SERVICES"));
-
-       auto enable_syncthing = std::make_shared<SwitchComponent>(mWindow);
-	bool syncthingEnabled = SystemConf::getInstance()->get("syncthing.enabled") == "1";
-	enable_syncthing->setState(syncthingEnabled);
-	s->addWithLabel(_("ENABLE SYNCTHING"), enable_syncthing);
-	enable_syncthing->setOnChangedCallback([enable_syncthing] {
-		if (enable_syncthing->getState() == false) {
-			Utils::Platform::runSystemCommand("systemctl stop syncthing", "", nullptr);
-		} else {
-			Utils::Platform::runSystemCommand("systemctl start syncthing", "", nullptr);
-		}
-		bool syncthingenabled = enable_syncthing->getState();
-		SystemConf::getInstance()->set("syncthing.enabled", syncthingenabled ? "1" : "0");
-	});
-
-       auto mount_cloud = std::make_shared<SwitchComponent>(mWindow);
-	bool mntcloudEnabled = SystemConf::getInstance()->get("clouddrive.mounted") == "1";
-	mount_cloud->setState(mntcloudEnabled);
-	s->addWithLabel(_("MOUNT CLOUD DRIVE"), mount_cloud);
-	mount_cloud->setOnChangedCallback([mount_cloud] {
-		if (mount_cloud->getState() == false) {
-			Utils::Platform::runSystemCommand("rclonectl unmount", "", nullptr);
-		} else {
-			Utils::Platform::runSystemCommand("rclonectl mount", "", nullptr);
-		}
-		bool cloudenabled = mount_cloud->getState();
-		SystemConf::getInstance()->set("clouddrive.mounted", cloudenabled ? "1" : "0");
-	});
-
-	s->addGroup(_("VPN SERVICES"));
-
-	const std::string wireguardConfigFile = "/storage/.config/wireguard/wg0.conf";
-	if (Utils::FileSystem::exists(wireguardConfigFile)) {
-		auto wireguard = std::make_shared<SwitchComponent>(mWindow);
-		bool wgUp = SystemConf::getInstance()->get("wireguard.up") == "1";
-		wireguard->setState(wgUp);
-		s->addWithLabel(_("WIREGUARD VPN"), wireguard);
-		wireguard->setOnChangedCallback([wireguard, wireguardConfigFile] {
-			if (wireguard->getState() == false) {
-				Utils::Platform::runSystemCommand("wg-quick down " + wireguardConfigFile, "", nullptr);
-				Utils::Platform::runSystemCommand("systemctl stop connman-vpn", "", nullptr);
-			} else {
-				Utils::Platform::runSystemCommand("systemctl start connman-vpn", "", nullptr);
-				Utils::Platform::runSystemCommand("wg-quick up " + wireguardConfigFile, "", nullptr);
-			}
-			SystemConf::getInstance()->set("wireguard.up", wireguard->getState() ? "1" : "0");
-		});
-	}
-
-	auto tailscale = std::make_shared<SwitchComponent>(mWindow);
-	bool tsUp = SystemConf::getInstance()->get("tailscale.up") == "1";
-	tailscale->setState(tsUp);
-	s->addWithLabel(_("TAILSCALE VPN"), tailscale);
-	tailscale->setOnChangedCallback([this, tailscale] {
-		bool tsEnabled = tailscale->getState();
-		if (tsEnabled) {
-			Utils::Platform::runSystemCommand("systemctl start tailscaled", "", nullptr);
-			Utils::Platform::runSystemCommand("tailscale up --timeout=7s", "", nullptr);
-			tsEnabled = IsTailscaleUp(mWindow);
-		} else {
-			Utils::Platform::runSystemCommand("tailscale down", "", nullptr);
-			Utils::Platform::runSystemCommand("systemctl stop tailscaled", "", nullptr);
-		}
-		SystemConf::getInstance()->set("tailscale.up", tsEnabled ? "1" : "0");
-	});
-
-
-	auto zerotier = std::make_shared<SwitchComponent>(mWindow);
-	bool ztUp = SystemConf::getInstance()->get("zerotier.up") == "1";
-	zerotier->setState(ztUp);
-	s->addWithLabel(_("ZeroTier One"), zerotier);
-	zerotier->setOnChangedCallback([zerotier] {
-		bool ztEnabled = zerotier->getState();
-		if(ztEnabled) {
-			Utils::Platform::runSystemCommand("systemctl start zerotier-one", "", nullptr);
-			ztEnabled = IsZeroTierUp();
-		} else {
-			Utils::Platform::runSystemCommand("systemctl stop zerotier-one", "", nullptr);
-		}
-		SystemConf::getInstance()->set("zerotier.up", ztEnabled ? "1" : "0");
-	});
-
-	mWindow->pushGui(s);
-}
-
-bool GuiMenu::IsTailscaleUp(Window* window) {
-  bool loggedOut = false;
-  std::string tempUrl;
-  ApiSystem::executeScriptLegacy("tailscale status", [&](const std::string& line) {
-    const std::string prompt = "Log in at: ";
-    if (line.find(prompt) == 0) {
-      tempUrl = line.substr(prompt.length());
-    }
-    if (line.find("Logged out.") != std::string::npos) {
-      loggedOut = true;
-    }
-  });
-  if (loggedOut && window && !tempUrl.empty()) {
-    std::string msg = _("TAILSCALE REAUTHENTICATE:\n") + tempUrl;
-    window->pushGui(new GuiMsgBox(window, msg));
-  }
-  return !loggedOut;
-}
-
-bool GuiMenu::IsZeroTierUp(std::string* networkId) {
-	bool running = false;
-	ApiSystem::executeScriptLegacy("zerotier-cli -D/storage/.config/zerotier/ info", [networkId, &running](std::string line) {
-		if (line.find("Error connecting to the ZeroTier") != std::string::npos ) running = false;
-		else running = true;
-	});
-	return running;
-}
-
 void GuiMenu::openQuitMenu()
 {
   GuiMenu::openQuitMenu_static(mWindow);
@@ -2882,13 +1857,6 @@ void GuiMenu::openQuitMenu()
 
 void GuiMenu::openQuitMenu_static(Window *window, bool quickAccessMenu, bool animate)
 {
-#ifdef WIN32
-	if (!quickAccessMenu && Settings::getInstance()->getBool("ShowOnlyExit") && Settings::getInstance()->getBool("ShowExit"))
-	{
-		Utils::Platform::quitES(Utils::Platform::QuitMode::QUIT);
-		return;
-	}
-#endif
 
 	auto s = new GuiSettings(window, (quickAccessMenu ? _("QUICK ACCESS") : _("QUIT")).c_str());
 	s->setCloseButton("select");
@@ -3049,16 +2017,6 @@ void GuiMenu::openQuitMenu_static(Window *window, bool quickAccessMenu, bool ani
 			_("NO"), nullptr));
 	}, "iconFastShutdown");
 
-#ifdef WIN32
-	if (Settings::getInstance()->getBool("ShowExit"))
-	{
-		s->addEntry(_("QUIT EMULATIONSTATION"), false, [window] {
-			window->pushGui(new GuiMsgBox(window, _("REALLY QUIT?"), 
-				_("YES"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::QUIT); },
-				_("NO"), nullptr));
-		}, "iconQuit");
-	}
-#endif
 
 	if (quickAccessMenu && animate)
 		s->getMenu().animateTo(Vector2f((Renderer::getScreenWidth() - s->getMenu().getSize().x()) / 2, (Renderer::getScreenHeight() - s->getMenu().getSize().y()) / 2));
@@ -3125,39 +2083,6 @@ void GuiMenu::popGameConfigurationGui(Window* mWindow, FileData* fileData)
 		LOG(LogError) << "Menus: no 'game-options' menu in the menus.d files";
 }
 
-std::shared_ptr<OptionListComponent<std::string>> GuiMenu::createVideoResolutionModeOptionList(Window *window, std::string configname, std::string configoptname, const std::string output) 
-{
-	auto videoResolutionMode_choice = std::make_shared<OptionListComponent<std::string> >(window, _("VIDEO MODE"), false);
-
-	std::string currentVideoMode = SystemConf::getInstance()->get(configname + "." + configoptname);
-	if (currentVideoMode.empty())
-		currentVideoMode = std::string("auto");
-	
-	std::vector<std::string> videoResolutionModeMap = ApiSystem::getInstance()->getVideoModes(output);
-	videoResolutionMode_choice->add(_("AUTO"), "auto", currentVideoMode == "auto");
-	for (auto videoMode = videoResolutionModeMap.begin(); videoMode != videoResolutionModeMap.end(); videoMode++)
-	{
-		std::vector<std::string> tokens = Utils::String::split(*videoMode, ':');
-
-		// concatenat the ending words
-		std::string vname;
-		for (unsigned int i = 1; i < tokens.size(); i++) 
-		{
-			if (i > 1) 
-				vname += ":";
-
-			vname += tokens.at(i);
-		}
-
-		videoResolutionMode_choice->add(_(vname.c_str()), tokens.at(0), currentVideoMode == tokens.at(0));
-	}
-
-	if (!videoResolutionMode_choice->hasSelection())
-		videoResolutionMode_choice->selectFirstItem();
-
-	return videoResolutionMode_choice;
-}
-
 std::vector<DecorationSetInfo> GuiMenu::getDecorationsSets(SystemData* system)
 {
 	std::vector<DecorationSetInfo> sets;
@@ -3168,9 +2093,6 @@ std::vector<DecorationSetInfo> GuiMenu::getDecorationsSets(SystemData* system)
 
 	std::vector<std::string> paths = 
 	{
-#if WIN32
-		Paths::getUserEmulationStationPath() + "/decorations", // for win32 testings
-#endif
 		Paths::getUserDecorationsPath(),
 		Paths::getDecorationsPath()
 	};
@@ -3223,68 +2145,6 @@ std::vector<DecorationSetInfo> GuiMenu::getDecorationsSets(SystemData* system)
 	return sets;
 }
 
-
-void GuiMenu::openFormatDriveSettings()
-{
-	Window *window = mWindow;
-
-	auto s = new GuiSettings(mWindow, _("FORMAT DEVICE").c_str());
-
-	// Drive
-	auto optionsStorage = std::make_shared<OptionListComponent<std::string> >(window, _("DEVICE TO FORMAT"), false);
-
-	std::vector<std::string> disks = ApiSystem::getInstance()->getFormatDiskList();
-	if (disks.size() == 0)
-		optionsStorage->add(_("NONE"), "", false);
-	else 
-	{
-		for (auto disk : disks)
-		{
-			auto idx = disk.find(" ");
-			if (idx != std::string::npos)
-				optionsStorage->add(disk.substr(idx + 1), disk.substr(0, idx), false);
-		}
-	}
-
-	optionsStorage->selectFirstItem();
-	s->addWithLabel(_("DEVICE TO FORMAT"), optionsStorage);
-
-	// File system
-	auto fileSystem = std::make_shared<OptionListComponent<std::string> >(window, _("FILE SYSTEM"), false);
-
-	std::vector<std::string> fileSystems = ApiSystem::getInstance()->getFormatFileSystems();
-	if (fileSystems.size() == 0)
-		fileSystem->add(_("NONE"), "", false);
-	else
-	{
-		for (auto fs : fileSystems)
-			fileSystem->add(fs, fs, false);
-	}
-
-	fileSystem->selectFirstItem();
-	s->addWithLabel(_("FILE SYSTEM"), fileSystem);
-
-	s->addEntry(_("FORMAT NOW"), false, [s, optionsStorage, fileSystem, window]
-		{
-			std::string disk = optionsStorage->getSelected();
-			std::string fs = fileSystem->getSelected();
-
-			if (disk.empty() || fs.empty())
-			{
-				window->pushGui(new GuiMsgBox(window, _("SELECTED OPTIONS ARE INVALID")));
-				return;
-			}
-
-			window->pushGui(new GuiMsgBox(window, _("ARE YOU SURE YOU WANT TO FORMAT THIS DRIVE?"), _("YES"), [s, window, disk, fs]
-			{
-				ThreadedFormatter::start(window, disk, fs);
-				s->close();
-			}, _("NO"), nullptr));
-			
-		});
-
-	mWindow->pushGui(s);
-}
 
 
 
@@ -3449,76 +2309,3 @@ bool GuiMenu::onMouseClick(int button, bool pressed, int x, int y)
 	return (button == 1);
 }
 
-#ifdef BATOCERA
-void GuiMenu::openUnmountDriveSettings()
-{
-	Window *window = mWindow;
-	auto s = new GuiSettings(mWindow, _("SAFELY EJECT A DISK").c_str());
-	auto optionsStorage = std::make_shared<OptionListComponent<std::string>>(window, _("MERGED DRIVE"), false);
-
-	// Ask the manager for a list of merged drives that can be ejected
-	std::vector<std::string> merged_drives = ApiSystem::getInstance()->getEjectableDrives();
-    
-	bool found = false;
-	for(const auto& line : merged_drives)
-	{
-		size_t delimiter = line.find(":");
-		if (delimiter != std::string::npos)
-		{
-			std::string name = line.substr(0, delimiter);
-			std::string path = line.substr(delimiter + 1);
-			optionsStorage->add(name, path, false);
-			found = true;
-		}
-	}
-	
-	if (!found) {
-		optionsStorage->add(_("NO MERGED DRIVES FOUND"), "", true);
-	} else {
-		optionsStorage->selectFirstItem();
-	}
-
-	s->addWithLabel(_("MERGED DRIVE"), optionsStorage);
-
-	s->addEntry(_("EJECT"), false, [s, optionsStorage, window]
-	{
-		std::string path = optionsStorage->getSelected();
-		if (path.empty()) {
-			window->pushGui(new GuiMsgBox(window, _("NO DRIVE SELECTED")));
-			return;
-		}
-
-		window->pushGui(new GuiMsgBox(window, "ARE YOU SURE YOU WANT TO EJECT THIS DRIVE?\n\nThis will unmount the drive and remove it from the boot configuration.",
-			"YES, EJECT", [s, window, path]
-			{
-				auto* ac = window->createAsyncNotificationComponent();
-				ac->updateText(_("Ejecting..."));
-
-				window->postToUiThread([window, ac, path, s]() {
-					bool success = ApiSystem::getInstance()->ejectDrive(path);
-					
-					window->postToUiThread([window, ac, success, s]() {
-						ac->close();
-
-						if (success) {
-							window->pushGui(new GuiMsgBox(window, "DEVICE EJECTED SAFELY.\nGAME LISTS WILL REFRESH WHEN YOU CLICK OK.", "OK", [window, s] {
-								s->close(); 
-                                if (ViewController::get()) {
-                                    if (ThreadedScraper::isRunning() || ThreadedHasher::isRunning()) {
-                                        return;
-                                    }
-                                    Scripting::fireEvent("update-gamelists");
-                                    ViewController::reloadAllGames(window, true, true);
-                                }
-							}));
-						} else {
-							window->pushGui(new GuiMsgBox(window, "FAILED TO EJECT DEVICE.", "OK"));
-						}
-					});
-				});
-			}, "NO", nullptr));
-	});
-
-	mWindow->pushGui(s);
-}
-#endif

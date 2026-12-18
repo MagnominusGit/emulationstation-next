@@ -58,32 +58,21 @@ private:
         void openScreensaverOptions();  
         void openUISettings();
         
-        void openNetworkSettings(bool selectWifiEnable = false, bool selectAdhocEnable = false);        
         void openQuitMenu();
         void openSystemInformations();
-        void openServicesSettings();
-        void openMultiScreensSettings();
-        void openDmdSettings();
         void openNetplaySettings(); 
         void openRetroachievementsSettings();
         void openAnalogSticksLedControls();
         void openMissingBiosSettings();
-        void openFormatDriveSettings();
         void exitKidMode();
 
-#ifdef BATOCERA
-        void openUnmountDriveSettings();
-#endif
 
         // windows
-        void openEmulatorSettings();
-        void openSystemEmulatorSettings(SystemData* system);
 
         MenuComponent mMenu;
         std::unique_ptr<menus::MenuBuilder> mMainMenuBuilder;
         std::shared_ptr<TextComponent> mVersion;
 
-        static std::shared_ptr<OptionListComponent<std::string>> createVideoResolutionModeOptionList(Window *window, std::string configname, std::string configoptname = "videomode", const std::string output = "");
 	static void createDecorationItemTemplate(Window* window, std::vector<DecorationSetInfo> sets, std::string data, ComponentListRow& row);
 
 	static void addFeatureItem(Window* window, GuiSettings* settings, const CustomFeature& feat, const std::string& configName, const std::string& system, const std::string& emulator, const std::string& core);
@@ -93,8 +82,6 @@ private:
 	static void saveSubsetSettings();
 	static void loadSubsetSettings(const std::string themeName);
 
-	static bool IsTailscaleUp(Window* window);
-	static bool IsZeroTierUp(std::string* networkId = nullptr);
 
 public:
 	static std::vector<DecorationSetInfo> getDecorationsSets(SystemData* system = nullptr);

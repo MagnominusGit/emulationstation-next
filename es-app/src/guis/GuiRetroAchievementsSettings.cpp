@@ -57,7 +57,6 @@ GuiRetroAchievementsSettings::GuiRetroAchievementsSettings(Window* window) : Gui
 		addSaveFunc([rsounds_choices] { SystemConf::getInstance()->set("global.retroachievements.sound", rsounds_choices->getSelected()); });
 	}
 
-#if defined(ROCKNIX)
         if (Utils::Platform::GetEnv("DEVICE_ANALOG_STICKS_LED_CONTROL") == "true") {
                 // Enable LED Notifications
                 auto cheevos_led_enabled = std::make_shared<SwitchComponent>(mWindow);
@@ -70,7 +69,6 @@ GuiRetroAchievementsSettings::GuiRetroAchievementsSettings(Window* window) : Gui
                                 SystemConf::getInstance()->set("global.retroachievements.leds", cheevosledenabled ? "1" : "0");
                 });
         }
-#endif
 	// retroachievements_hardcore_mode
 	addSwitch(_("SHOW RETROACHIEVEMENTS ENTRY IN MAIN MENU"), _("View your RetroAchievements stats right from the main menu!"), "RetroachievementsMenuitem", true, nullptr);
 

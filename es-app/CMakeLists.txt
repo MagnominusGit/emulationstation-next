@@ -189,6 +189,7 @@ set(ES_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/FrontendBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/SystemBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/GamesBuiltins.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/NetworkBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/GuiConfigMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuCommand.cpp

@@ -127,12 +127,8 @@ void GuiWifi::connectNetwork(const std::string& ssid, bool isSaved)
 					SystemConf::getInstance()->set("wifi.key", password);
 					SystemConf::getInstance()->saveSystemConf();
 
-					#if !WIN32
 						std::string country = SystemConf::getInstance()->get("wifi.country");
 						return ApiSystem::getInstance()->enableWifi(ssid, password, country);
-					#else
-						return ApiSystem::getInstance()->enableWifi(ssid, password);
-					#endif
 				},
 				[this, window, ssid](bool success) {
 					if (success) {

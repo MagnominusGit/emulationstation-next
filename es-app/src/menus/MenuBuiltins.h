@@ -33,6 +33,7 @@ namespace menus
 		std::function<void()> requestRebuild;                           // rebuild the menu, keeping unsaved changes (e.g. after a new emulator)
 		GuiSettings* settings = nullptr;                                // nullptr in the main menu
 		const MenuScope* scope = nullptr;                               // what the menu is for (global, a system or a game)
+		bool focus = false;                                             // put the cursor on this row (after a rebuild)
 	};
 
 	class MenuBuiltins
