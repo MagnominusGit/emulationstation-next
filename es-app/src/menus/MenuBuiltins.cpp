@@ -20,6 +20,7 @@
 namespace menus
 {
 	void registerFrontendBuiltins(); // FrontendBuiltins.cpp
+	void registerSystemBuiltins();   // SystemBuiltins.cpp
 
 	namespace
 	{
@@ -36,12 +37,18 @@ namespace menus
 			void* owner;
 		};
 
+		struct HookEntry
+		{
+			MenuBuiltins::Hook hook;
+			void* owner = nullptr;
+		};
+
 		struct Registry
 		{
 			std::map<std::string, OpenerEntry> openers;
 			std::map<std::string, RowsEntry> rows;
 			std::map<std::string, MenuBuiltins::Predicate> predicates;
-			std::map<std::string, MenuBuiltins::Hook> hooks;
+			std::map<std::string, HookEntry> hooks;
 		};
 
 		void registerDefaults(Registry& r)
@@ -54,18 +61,25 @@ namespace menus
 			r.predicates["volume-control"] = [] { return VolumeControl::getInstance()->isAvailable(); };
 			r.predicates["tts"] = [] { return TextToSpeech::getInstance()->isAvailable(); };
 			r.predicates["netplay"] = [] { return SystemData::isNetplayActivated(); };
+			// Two or more backlights, as on dual-screen devices.
+			r.predicates["dual-backlight"] = []
+			{
+				std::vector<BrightnessDevice> backlights;
+				return ApiSystem::getInstance()->getBrightness(backlights) && backlights.size() >= 2;
+			};
 			// Compiled in only when ES is built with RetroAchievements credentials.
 			r.predicates["retroachievements"] = [] { return ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS); };
 
-			r.hooks["reload-views"] = [](Window* window) { ViewController::get()->reloadAll(window); };
-			r.hooks["set-swap-interval"] = [](Window*) { Renderer::setSwapInterval(); };
-			r.hooks["log-init"] = [](Window*) { Log::init(); };
+			r.hooks["reload-views"].hook = [](Window* window) { ViewController::get()->reloadAll(window); };
+			r.hooks["set-swap-interval"].hook = [](Window*) { Renderer::setSwapInterval(); };
+			r.hooks["log-init"].hook = [](Window*) { Log::init(); };
 			registerFrontendBuiltins();
+			registerSystemBuiltins();
 
-			r.hooks["reset-file-cache"] = [](Window*) { Utils::FileSystem::FileSystemCache::reset(); };
+			r.hooks["reset-file-cache"].hook = [](Window*) { Utils::FileSystem::FileSystemCache::reset(); };
 
 			// Starts or stops the frontend music to match audio.bgmusic.
-			r.hooks["background-music"] = [](Window*)
+			r.hooks["background-music"].hook = [](Window*)
 			{
 				if (Settings::getInstance()->getBool("audio.bgmusic"))
 					AudioManager::getInstance()->playRandomMusic();
@@ -74,15 +88,25 @@ namespace menus
 			};
 
 			// Rebuilds the playlist for the current system after the music folder settings changed.
-			r.hooks["music-playlist"] = [](Window*)
+			r.hooks["music-playlist"].hook = [](Window*)
 			{
 				auto system = ViewController::get()->getState().getSystem();
 				if (system != nullptr)
 					AudioManager::getInstance()->changePlaylist(system->getTheme(), true);
 			};
 
+			// Applies PowerSaverMode. Navigation sounds don't play in INSTANT mode, so they are turned off.
+			r.hooks["power-saver"].hook = [](Window*)
+			{
+				std::string mode = Settings::getInstance()->getString("PowerSaverMode");
+				if (mode == "instant")
+					Settings::getInstance()->setBool("EnableSounds", false);
+
+				PowerSaver::init();
+			};
+
 			// Navigation sounds don't play in the INSTANT power saver mode, so leave it.
-			r.hooks["navigation-sounds"] = [](Window*)
+			r.hooks["navigation-sounds"].hook = [](Window*)
 			{
 				if (Settings::getInstance()->getBool("EnableSounds") && PowerSaver::getMode() == PowerSaver::INSTANT)
 				{
@@ -121,9 +145,9 @@ namespace menus
 		registry().predicates[name] = predicate;
 	}
 
-	void MenuBuiltins::registerHook(const std::string& name, const Hook& hook)
+	void MenuBuiltins::registerHook(const std::string& name, const Hook& hook, void* owner)
 	{
-		registry().hooks[name] = hook;
+		registry().hooks[name] = { hook, owner };
 	}
 
 	void MenuBuiltins::unregisterOwner(void* owner)
@@ -137,6 +161,9 @@ namespace menus
 
 		for (auto it = r.rows.begin(); it != r.rows.end(); )
 			it = it->second.owner == owner ? r.rows.erase(it) : std::next(it);
+
+		for (auto it = r.hooks.begin(); it != r.hooks.end(); )
+			it = it->second.owner == owner ? r.hooks.erase(it) : std::next(it);
 	}
 
 	bool MenuBuiltins::hasOpener(const std::string& name)
@@ -191,13 +218,15 @@ namespace menus
 	{
 		auto& r = registry();
 		auto it = r.hooks.find(name);
-		if (it == r.hooks.cend() || it->second == nullptr)
+		if (it == r.hooks.cend() || it->second.hook == nullptr)
 		{
 			LOG(LogWarning) << "Menus: unknown hook '" << name << "'";
 			return false;
 		}
 
-		it->second(window);
+		// Copy: the hook may destroy its owner, which drops the registry entry.
+		auto hook = it->second.hook;
+		hook(window);
 		return true;
 	}
 

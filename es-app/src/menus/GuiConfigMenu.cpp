@@ -142,6 +142,8 @@ namespace menus
 		std::string command;
 		std::string failureMessage;
 		bool showOutput = false;
+		bool saveFirst = false; // store and write to disk before the command, for commands that read the setting
+		std::string message;    // shown after success
 		std::string reboot;
 		std::string rebootMessage;
 		std::string hook;
@@ -255,7 +257,7 @@ namespace menus
 			if (node->has("description"))
 				mMenu->addWithDescription(tr(node->attr("label")), tr(node->attr("description")), nullptr, run, node->attr("icon"), focus);
 			else
-				mMenu->addEntry(tr(node->attr("label")), true, run, node->attr("icon"), focus);
+				mMenu->addEntry(tr(node->attr("label")), node->attr("arrow") != "false", run, node->attr("icon"), focus);
 			mRowCount++;
 			return;
 		}
@@ -274,6 +276,7 @@ namespace menus
 				context.addSaveFunc = [settings](const std::function<void()>& func) { settings->addSaveFunc(func); };
 				context.close = [settings] { settings->close(); };
 				context.requestRebootNotice = [this] { mRebootNotice = true; };
+				context.requestHook = [this](const std::string& name) { mHooks.insert(name); };
 			}
 
 			if (MenuBuiltins::insertRows(node->attr("name"), context))
@@ -346,7 +349,8 @@ namespace menus
 		}
 		else if (node->type == "list")
 		{
-			auto list = std::make_shared<OptionListComponent<std::string>>(mWindow, label, false);
+			// `title` is the picker's title when it differs from the row label.
+			auto list = std::make_shared<OptionListComponent<std::string>>(mWindow, node->has("title") ? tr(node->attr("title")) : label, false);
 			auto options = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
 
 			for (auto& child : node->children)
@@ -359,6 +363,10 @@ namespace menus
 				for (auto& option : parseOptions(runCommand(command).output))
 					options->push_back(option);
 			}
+
+			// Rows like DISPLAY MODE only make sense with a choice to make.
+			if (node->has("min-options") && (int)options->size() < std::atoi(node->attr("min-options").c_str()))
+				return;
 
 			auto isOption = [options](const std::string& value)
 			{
@@ -515,6 +523,12 @@ namespace menus
 		if (value.empty() && node->has("key"))
 			value = readKey(node);
 
+		if (value.empty() && node->has("default-get"))
+		{
+			auto command = substitute(node->attr("default-get"), [this, self](const std::string& name, std::string& v) { return lookup(name, self, v); });
+			value = firstLine(runCommand(command).output);
+		}
+
 		if (value.empty())
 			value = node->attr("default");
 
@@ -619,6 +633,8 @@ namespace menus
 			plan.command = substitute(command, [this, self](const std::string& name, std::string& value) { return lookup(name, self, value); });
 
 		plan.showOutput = node->attr("show-output") == "true";
+		plan.saveFirst = node->attr("save-first") == "true";
+		plan.message = tr(node->attr("message"));
 		plan.reboot = node->attr("reboot");
 		plan.rebootMessage = tr(node->attr("reboot-message"));
 		plan.hook = node->attr("hook");
@@ -639,28 +655,8 @@ namespace menus
 		return plan;
 	}
 
-	bool MenuBuilder::execute(Window* window, const ApplyPlan& plan, bool* rebootNotice, std::set<std::string>* hooks)
+	void MenuBuilder::writeStores(const ApplyPlan& plan)
 	{
-		CommandResult result;
-		result.exitCode = 0;
-
-		if (!plan.command.empty())
-			result = runCommand(plan.command);
-
-		const std::string output = trim(result.output);
-
-		if (!result.ok())
-		{
-			LOG(LogError) << "Menus: '" << plan.command << "' failed with " << result.exitCode << ", value not stored";
-
-			if (plan.showOutput && !output.empty())
-				window->pushGui(new GuiMsgBox(window, output));
-			else if (!plan.failureMessage.empty())
-				window->displayNotificationMessage(plan.label.empty() ? plan.failureMessage : plan.failureMessage + ": " + plan.label);
-
-			return false;
-		}
-
 		for (auto& store : plan.stores)
 		{
 			if (!store.es)
@@ -678,9 +674,81 @@ namespace menus
 			default: settings->setString(store.key, store.value); break;
 			}
 		}
+	}
+
+	// The values the stores would replace, to put back if a save-first command fails.
+	MenuBuilder::ApplyPlan MenuBuilder::currentValues(const ApplyPlan& plan)
+	{
+		ApplyPlan previous;
+		for (auto store : plan.stores)
+		{
+			if (!store.es)
+				store.value = SystemConf::getInstance()->get(store.key);
+			else
+			{
+				auto settings = Settings::getInstance();
+				switch (settings->getSettingType(store.key))
+				{
+				case SettingType::Bool: store.boolValue = settings->getBool(store.key); break;
+				case SettingType::Int: store.value = std::to_string(settings->getInt(store.key)); break;
+				case SettingType::Float: store.value = std::to_string(settings->getFloat(store.key)); break;
+				default: store.value = settings->getString(store.key); break;
+				}
+			}
+
+			previous.stores.push_back(store);
+		}
+
+		return previous;
+	}
+
+	bool MenuBuilder::execute(Window* window, const ApplyPlan& plan, bool* rebootNotice, std::set<std::string>* hooks)
+	{
+		ApplyPlan previous;
+		if (plan.saveFirst)
+		{
+			// The command reads the setting itself (e.g. a service restart), so it has to be on disk first.
+			previous = currentValues(plan);
+			writeStores(plan);
+			SystemConf::getInstance()->saveSystemConf();
+			Settings::getInstance()->saveFile();
+		}
+
+		CommandResult result;
+		result.exitCode = 0;
+
+		if (!plan.command.empty())
+			result = runCommand(plan.command);
+
+		const std::string output = trim(result.output);
+
+		if (!result.ok())
+		{
+			LOG(LogError) << "Menus: '" << plan.command << "' failed with " << result.exitCode << ", value not stored";
+
+			if (plan.saveFirst)
+			{
+				writeStores(previous);
+				SystemConf::getInstance()->saveSystemConf();
+				Settings::getInstance()->saveFile();
+			}
+
+			if (plan.showOutput && !output.empty())
+				window->pushGui(new GuiMsgBox(window, output));
+			else if (!plan.failureMessage.empty())
+				window->displayNotificationMessage(plan.label.empty() ? plan.failureMessage : plan.failureMessage + ": " + plan.label);
+
+			return false;
+		}
+
+		if (!plan.saveFirst)
+			writeStores(plan);
 
 		if (plan.showOutput && !output.empty())
 			window->pushGui(new GuiMsgBox(window, output));
+
+		if (!plan.message.empty())
+			window->pushGui(new GuiMsgBox(window, plan.message));
 
 		if (plan.reboot == "notice")
 		{
@@ -746,12 +814,14 @@ namespace menus
 
 		for (ApplyGroup* group : dirtyGroups)
 		{
-			std::vector<Entry*> changed;
+			// The group's command applied every member's value, so all of them are stored
+			// (rows with their own apply store themselves).
+			std::vector<Entry*> stored;
 			for (Entry* member : group->members)
-				if (!isImmediate(member) && member->read() != member->loaded)
-					changed.push_back(member);
+				if (!isImmediate(member) && !member->node->hasOwnApply())
+					stored.push_back(member);
 
-			ApplyPlan plan = makePlan(group->node, nullptr, changed);
+			ApplyPlan plan = makePlan(group->node, nullptr, stored);
 			if (group->node->has("confirm"))
 				confirmLater(tr(group->node->attr("confirm")), plan);
 			else
@@ -818,6 +888,7 @@ namespace menus
 		plan.command = substitute(node->attr("run"), [this](const std::string& name, std::string& value) { return lookup(name, nullptr, value); });
 		plan.failureMessage = _("COMMAND FAILED");
 		plan.showOutput = node->attr("show-output") == "true";
+		plan.message = tr(node->attr("message"));
 		plan.reboot = node->attr("reboot");
 		plan.rebootMessage = tr(node->attr("reboot-message"));
 		plan.hook = node->attr("hook");

@@ -74,7 +74,7 @@ Ten elements:
 | `<list>` | One choice from options. |
 | `<slider>` | Number in a range. |
 | `<text>` | Free text input. `password="true"` masks it. |
-| `<action run="cmd">` | Row that runs a command when pressed. Takes `confirm`, `show-output`, `reboot`, `reboot-message` and `hook` from §5.2. |
+| `<action run="cmd">` | Row that runs a command when pressed. Takes `confirm`, `show-output`, `message`, `reboot`, `reboot-message` and `hook` from §5.2. `arrow="false"` hides the arrow the row otherwise shows, for actions that open nothing. |
 | `<info>` | Read-only value, such as the IP address or version. |
 | `<builtin name>` | Inserts a row, rows or submenu that ES implements in C++ (§7). |
 
@@ -86,11 +86,14 @@ Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu an
 |---|---|
 | `key="system.gpuperf"` | Where the value is stored. `SystemConf` by default. Add `store="es"` for `es_settings.cfg`. |
 | `get="cmd"` | Read the current value from the first line of the command's stdout instead of a key. If both are given, the value comes from `get` and is still stored in `key`. |
-| `default="x"` | Value when nothing is stored or `get` prints nothing. |
+| `default-get="cmd"` | Value when nothing is stored: the first line of the command's stdout. Used for values the system already knows, such as the current time zone or the preferred display mode. |
+| `default="x"` | Value when nothing is stored, `get` prints nothing and `default-get` (if any) prints nothing. |
 | `on="1" off="0"` | Switch encoding. Default is `1`/`0`. |
 | `min max step unit scale` | Slider. `scale="60"` displays minutes and stores seconds. |
 | `<option value="x" label="X"/>` | Static list options. |
 | `options="cmd"` | List options from a script (§5.5). Static `<option>`s are placed first, for entries like "NONE" or "DEFAULT". |
+| `title="X"` | List only: title of the picker that opens when the row is pressed. Defaults to the row's label. |
+| `min-options="2"` | List only: hide the row when there are fewer options than this, counted before `keep-current` adds the stored value. For example, DISPLAY MODE is pointless with a single mode. |
 | `keep-current="true"` | If the stored value isn't among the options, add it rather than silently selecting the first option. Today this is done by hand in about 10 places. Without it, a value that isn't an option shows `default` if that is an option, else the first option. |
 
 ### 5.2 Applying a change
@@ -105,6 +108,8 @@ Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu an
 | `confirm="text"` | Yes/no box before applying. For a row applied immediately it appears at once, and "no" reverts the change. For a row applied on close it appears as the menu closes, and "no" leaves the stored value alone. |
 | `reboot="notice"` | Show "REBOOT REQUIRED" once when the menu closes. |
 | `reboot="prompt"` | Show the "reboot now / later" box after applying. `reboot-message="text"` replaces its default text. |
+| `save-first="true"` | Write the value to disk *before* running the command, for commands that read it back from `system.cfg`, such as `systemctl restart rocknix-automount`. If the command fails, the previous value is written back. |
+| `message="text"` | Show this text in a message box after the command succeeds, such as "You may now remove the card." |
 | `show-output="true"` | Show the command's stdout in a message box if it isn't empty. Covers the USB-network IP, Tailscale login URL and support-file result. |
 | `hook="reload-views"` | Named ES-internal step, deduplicated and run once on close (§7). |
 
@@ -123,14 +128,14 @@ A small expression language with `&&`, `||`, `!` and parentheses. Because `&` ha
 | `setting:Name` / `setting:Name=v` | same, for `es_settings.cfg` |
 | `value:id` / `value:id=v` | an entry above this one in the same menu is on / currently has this value (used with `reload`) |
 | `cmd:command` | the command exits 0. Allowed but discouraged, because it runs every time the menu opens. |
-| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements` |
+| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`, `dual-backlight` |
 | `true` / `false` | always / never, for switching an entry off while testing |
 
 Conditions are evaluated when a menu opens, which matches today's behaviour. `reload="true"` reopens the menu, so conditions update after a toggle.
 
 ### 5.4 Grouped apply
 
-A `<group>` (or `<menu>`) can have its own `apply`. It runs once, when the menu closes, if any child changed. `{id}` refers to a child's current value. This handles one command saving several rows.
+A `<group>` (or `<menu>`) can have its own `apply`. It runs once, when the menu closes, if any child changed. `{id}` refers to a child's current value. This handles one command saving several rows. If it succeeds, every child without its own `apply` is stored, changed or not, since the command applied all of them.
 
 ### 5.5 Commands and script output
 
@@ -233,11 +238,12 @@ These are inserted with `<builtin name="..."/>`. A builtin can be one row, sever
 
 - **Network:** `wifi-networks` (scanning), `wifi-enable` (until `wifictl` handles the connect flow), `ip-address`, `local-play`.
 - **Tools** (Phase 1): `clean-gamelists`, `reset-gamelist-usage`, `reset-file-extensions`, `redetect-lang-region`, `find-netplay-achievements`, `clear-caches`, `boot-game` (stop launching the startup game), `public-web-access` (its description shows the address).
+- **System** (Phase 2): `language` (reloads the menus in the new language, or asks for a restart), `screen-brightness` (one live slider per backlight), `r36-button-led` (R36 Ultra colour table), `software-update` (START UPDATE, or APPLY UPDATE once one is downloaded), and the openers `themes-downloader`, `bezel-project` (both check the network first) and `scaling-sharpening`.
 - **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `game-settings`, `per-system-settings`, `emulator-core` (emulator → core dependency), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply), `format-drive`.
 - **Audio:** `system-volume` (live mixer), `favorite-music` (the favourites-only switch), `favorite-songs` (song picker).
 - **Quit:** `restart-es`, `reboot`, `shutdown`, `fast-shutdown`, `suspend`. These use ES's own `quitES` path.
-- **Hooks** for `hook=`: `reload-views`, `set-swap-interval`, `log-init`, `reset-file-cache`, `background-music` (start or stop the frontend music), `music-playlist`, `navigation-sounds` (leave the INSTANT power saver mode). Later phases will add `reload-gamelists` and `reload-locale`.
-- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`.
+- **Hooks** for `hook=`: `reload-views`, `set-swap-interval`, `log-init`, `reset-file-cache`, `background-music` (start or stop the frontend music), `music-playlist`, `navigation-sounds` (leave the INSTANT power saver mode), `power-saver` (apply POWER SAVING MODE; INSTANT also turns navigation sounds off), `reload-main-menu` (reopen the main menu, used after a language change). A builtin row can also ask for a hook to run when its menu closes. Later phases will add `reload-gamelists`.
+- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`, `dual-backlight` (the device reports a second backlight).
 
 Phase 0 (§9) wraps the existing `open*` functions as builtins without rewriting them. The builtin list shrinks as more moves to config.
 
@@ -265,6 +271,8 @@ sydarn expected some scripts would need changing. These are the ones the invento
 
 With these, ROCKNIX ES can be built without per-device macros, which removes a reason to rebuild ES for each device.
 
+Phase 2 shipped without items 1, 2 and 4: it uses inline pipelines, `sh -lc` and `env:HW_DEVICE=...` tests, which work with today's rootfs. The changes above would still shorten those entries and drop the device lists.
+
 ## 9. Migration plan
 
 Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fallback, neither side blocks the other.
@@ -280,6 +288,15 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
   - Network services are still C++: they share the Network Settings screen with the Wi-Fi rows, which rebuild the screen from C++. They move together with Network Settings.
   - Since the C++ for these menus is gone, ES needs the menu files installed (§8, item 6). Without them it still starts, leaves those entries out, and logs which menus are missing.
 - **Phase 2, System Settings and Updates.** The largest function, about 1,600 lines. Needs the §8 script changes, so it pairs with distro PRs.
+  - Status: System Settings and Updates & Downloads are config (`menus.d/10-system.xml`, `10-updates.xml`). `openSystemSettings`, `openUpdatesSettings` and their helpers are gone, and `GuiMenu.cpp` went from 6,573 to 4,717 lines. The device `#if`s in these menus became `if` tests on `HW_DEVICE` and the `DEVICE_*` variables, so these two menus no longer need a per-device ES build.
+  - Testing: desktop builds for RK3326 (with BATTERYPLUS), SM8250 and SM6115, with stand-in device scripts and every `DEVICE_*` flag on. Every screen of both menus is pixel-identical to the C++ menus. Changing about 30 rows in one pass leaves identical `system.cfg` and `es_settings.cfg` files and runs the same scripts with the same arguments. The reboot prompts, confirm boxes, eject message, root password, language change, power saver, UI mode passcode and the Updates rows match too. Not yet tried on a device.
+  - It works with today's rootfs, so it doesn't wait for the §8 changes after all. Option lists are cleaned up with short pipelines in the XML, governors still go through `sh -lc` and `099-freqfunctions`, and device rows test `env:HW_DEVICE=...`. The §8 changes would make those entries shorter later.
+  - Deliberate differences:
+    - The CPU and GPU governors, root password, time zone, shutdown delays and LED colour and brightness apply only when changed. The C++ ran or stored them on every close.
+    - Automount, merged storage, the merged primary card and the cooling profile save the setting before restarting the service that reads it (`save-first`). The primary card was never saved before, and its restart passed an argument the service doesn't take.
+    - The time zone list no longer carries the commas `timeinfo timezones` prints.
+    - The keyboard variant is kept when the new layout also has it. The C++ reset it to NONE.
+  - Not carried over (§10, Q6): KODI SETTINGS, SCREEN READER, AUDIO OUTPUT / AUDIO PROFILE, OVERCLOCK, SERVICES, the RetroAchievements / Netplay / Missing BIOS rows and the GameForce rows; from Updates, CONTENT DOWNLOADER, START LOCAL MEDIA UPDATE and the torrent group.
 - **Phase 3, scoped menus.** The global, per-system and per-game option menus (`popSpecificConfigurationGui`, Latency Reduction, System Options) take a `{config}` key prefix and an inherited "DEFAULT" option. Converge with `es_features.cfg`, which already does this for emulator options.
 - **Phase 4, cleanup.** Remove dead code (§10.1) and the remaining `#if defined(ROCKNIX)` / `!defined(ROCKNIX)` branches.
 
@@ -324,8 +341,9 @@ Also unreachable:
 
 ### 10.2 Bugs found on the way (worth deciding whether to keep in the port)
 
-- `setrootpass <password>` runs unquoted on every menu close, even unchanged (`GuiMenu.cpp:3200`).
-- The CPU and GPU governor commands run on every close of System Settings, even unchanged.
+- `setrootpass <password>` runs unquoted on every menu close, even unchanged (`GuiMenu.cpp:3200`). Fixed in Phase 2.
+- The CPU and GPU governor commands run on every close of System Settings, even unchanged. Fixed in Phase 2.
+- MERGED STORAGE PRIMARY CARD never saves its value to disk, and restarts `rocknix-automount` with the value as an extra argument. AUTOMOUNT, MERGED STORAGE and COOLING PROFILE restart their service before the setting is saved, so the service reads the old value. Fixed in Phase 2 with `save-first`.
 - VIDEO FILTER is gated on the *shaders* script and on `hasGlobalFeature("shaderset")`, not on videofilters (`:4163`).
 - The resolution capability checks `rocknix-resolution`, but the options come from `batocera-resolution` (`ApiSystem.cpp:685`, `:2189`).
 - AUDIO OUTPUT labels join tokens without a space.

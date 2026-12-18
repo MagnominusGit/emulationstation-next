@@ -72,6 +72,8 @@ namespace menus
 
 		ApplyPlan makePlan(const NodePtr& node, Entry* self, const std::vector<Entry*>& stored);
 		static bool execute(Window* window, const ApplyPlan& plan, bool* rebootNotice, std::set<std::string>* hooks);
+		static void writeStores(const ApplyPlan& plan);
+		static ApplyPlan currentValues(const ApplyPlan& plan);
 
 		Window* mWindow;
 		MenuComponent* mMenu;

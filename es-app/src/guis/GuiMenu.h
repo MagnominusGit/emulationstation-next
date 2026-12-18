@@ -57,9 +57,7 @@ private:
         void openScraperSettings();
         void openScreensaverOptions();  
         void openUISettings();
-        void openUpdatesSettings(bool selectTorrentService = false);
         
-        void openSystemSettings();
         void openGamesSettings();       
         void openNetworkSettings(bool selectWifiEnable = false, bool selectAdhocEnable = false);        
         void openQuitMenu();
@@ -91,7 +89,6 @@ private:
 	static void popSpecificConfigurationGui(Window* mWindow, std::string title, std::string configName, SystemData *systemData, FileData* fileData, bool selectCoreLine = false);
 
 	static void openLatencyReductionConfiguration(Window* mWindow, std::string configName);
-	void dtbOverlayItem(Window* window, GuiSettings *s, const std::string dtb_type);
 
 	static void openSystemOptionsConfiguration(Window* mWindow, std::string configName);
 

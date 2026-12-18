@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Main menu > UPDATES & DOWNLOADS.
+  Not carried over from the C++ menu, because they do nothing on ROCKNIX:
+  CONTENT DOWNLOADER (needs batocera-store), START LOCAL MEDIA UPDATE (needs batocera-upgrade)
+  and the SOFTWARE UPDATES VIA TORRENT group (needs batocera-upgrade-torrent).
+-->
+<menus>
+  <menu id="updates" title="UPDATES &amp; DOWNLOADS">
+    <group id="upd_downloads" label="DOWNLOADS">
+      <submenu id="upd_themes" menu="themes-downloader" label="THEMES"/>
+      <submenu id="upd_bezels" menu="bezel-project" label="THE BEZEL PROJECT" if="exists:/usr/bin/rocknix-es-thebezelproject"/>
+    </group>
+
+    <group id="upd_software" label="SOFTWARE UPDATES" if="exists:/usr/bin/rocknix-update">
+      <switch id="upd_check" label="CHECK FOR UPDATES" key="updates.enabled"/>
+      <switch id="upd_force" label="FORCE NEXT UPDATE" key="updates.force"/>
+      <!-- The labels are not translated, as in the C++ menu. -->
+      <list id="upd_branch" label="UPDATE BRANCH" key="updates.branch" when="change">
+        <option value="auto"/>
+        <option value="stable" label="release"/>
+        <option value="nightly"/>
+      </list>
+      <builtin id="upd_start" name="software-update"/>
+    </group>
+  </menu>
+</menus>

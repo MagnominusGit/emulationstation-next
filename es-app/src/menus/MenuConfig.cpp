@@ -18,8 +18,8 @@ namespace menus
 		const std::set<std::string> ROW_TYPES = { "group", "submenu", "switch", "list", "slider", "text", "action", "info", "builtin" };
 
 		const std::set<std::string> COMMON_ATTRS = { "id", "label", "description", "if", "icon", "before", "after" };
-		const std::set<std::string> APPLY_ATTRS = { "apply", "confirm", "show-output", "reboot", "reboot-message", "hook" };
-		const std::set<std::string> VALUE_ATTRS = { "key", "store", "get", "default", "when", "reload" };
+		const std::set<std::string> APPLY_ATTRS = { "apply", "confirm", "show-output", "message", "save-first", "reboot", "reboot-message", "hook" };
+		const std::set<std::string> VALUE_ATTRS = { "key", "store", "get", "default", "default-get", "when", "reload" };
 
 		std::set<std::string> knownAttributes(const std::string& type)
 		{
@@ -34,7 +34,7 @@ namespace menus
 
 			if (type == "group") add(APPLY_ATTRS);
 			else if (type == "submenu") add({ "menu", "title" });
-			else if (type == "action") add({ "run", "confirm", "show-output", "reboot", "reboot-message", "hook" });
+			else if (type == "action") add({ "run", "arrow", "confirm", "show-output", "message", "reboot", "reboot-message", "hook" });
 			else if (type == "info") add({ "key", "store", "get", "default" });
 			else if (type == "builtin") add({ "name" });
 			else if (type == "switch" || type == "list" || type == "slider" || type == "text")
@@ -43,7 +43,7 @@ namespace menus
 				add(APPLY_ATTRS);
 
 				if (type == "switch") add({ "on", "off", "apply-on", "apply-off" });
-				if (type == "list") add({ "options", "keep-current" });
+				if (type == "list") add({ "options", "keep-current", "title", "min-options" });
 				if (type == "slider") add({ "min", "max", "step", "unit", "scale" });
 				if (type == "text") add({ "password" });
 			}
@@ -374,6 +374,8 @@ namespace menus
 		checkEnum("keep-current", { "true", "false" });
 		checkEnum("password", { "true", "false" });
 		checkEnum("show-output", { "true", "false" });
+		checkEnum("save-first", { "true", "false" });
+		checkEnum("arrow", { "true", "false" });
 
 		if (node->has("if"))
 		{

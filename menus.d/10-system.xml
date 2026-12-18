@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Main menu > SYSTEM SETTINGS.
+
+  Device-specific rows test the variables the quirks scripts export (DEVICE_*, HW_DEVICE)
+  instead of compile-time device macros, so one ES build serves every device.
+
+  Not carried over from the C++ menu, because they do nothing on ROCKNIX:
+  KODI SETTINGS (ES is built without Kodi), SCREEN READER (built without TTS),
+  AUDIO OUTPUT / AUDIO PROFILE (need set-audio), OVERCLOCK (needs batocera-overclock),
+  SERVICES (needs batocera-services), the RetroAchievements / Netplay / Missing BIOS rows
+  (never reachable on Linux) and the GameForce LED rows (no such build).
+-->
+<menus>
+  <menu id="system-settings" title="SYSTEM SETTINGS">
+    <group id="sys_system" label="SYSTEM">
+      <submenu id="sys_information" menu="system-information" label="INFORMATION"/>
+      <builtin id="sys_language" name="language"/>
+
+      <!-- Saved together with one command; the variants depend on the layout. -->
+      <group id="sys_keyboard" apply="/usr/bin/rocknix-keyboard set {sys_kb_layout} {sys_kb_variant}" reboot="notice">
+        <list id="sys_kb_layout" label="KEYBOARD LAYOUT" key="system.kblayout" default="us"
+              description="Select the physical keyboard layout. A reboot may be required for changes to take full effect."
+              options="/usr/bin/rocknix-keyboard list-layouts" keep-current="true" reload="true"/>
+        <list id="sys_kb_variant" label="KEYBOARD VARIANT" key="system.kbvariant" default="none"
+              description="Select the physical keyboard layout. A reboot may be required for changes to take full effect."
+              options="/usr/bin/rocknix-keyboard list-variants {sys_kb_layout}">
+          <option value="none" label="NONE"/>
+        </list>
+      </group>
+
+      <list id="sys_timezone" label="TIMEZONE" title="SELECT YOUR TIME ZONE" key="system.timezone"
+            default-get="/usr/bin/timeinfo current_timezone"
+            options="/usr/bin/timeinfo timezones | tr -d ,"
+            apply="ln -sf /usr/share/zoneinfo/{value} &quot;$(readlink /etc/localtime)&quot;"/>
+
+      <switch id="sys_clock12" label="SHOW CLOCK IN 12-HOUR FORMAT" key="ClockMode12" store="es"/>
+
+      <list id="sys_power_saver" label="POWER SAVING MODE" key="PowerSaverMode" store="es" hook="power-saver"
+            description="Reduces power consumption when idle (useful for handhelds).">
+        <option value="disabled" label="DISABLED"/>
+        <option value="default" label="DEFAULT"/>
+        <option value="enhanced" label="ENHANCED"/>
+        <option value="instant" label="INSTANT"/>
+      </list>
+
+      <builtin id="sys_ui_mode" name="ui-mode"/>
+
+      <switch id="sys_mangohud" label="ENABLE MANGOHUD OVERLAY" key="rocknix.mangohud.enabled" when="change"
+              apply-on="/usr/bin/mangohud_set enable" apply-off="/usr/bin/mangohud_set disable"
+              if="env:DEVICE_MANGOHUD_SUPPORT"/>
+      <submenu id="sys_scaling" menu="scaling-sharpening" label="SCALING AND SHARPENING" if="env:DEVICE_SCANOUT_SCALING"/>
+      <switch id="sys_touch_keyboard" label="ENABLE TOUCHSCREEN KEYBOARD" key="rocknix.touchscreen-keyboard.enabled" when="change"
+              apply-on="systemctl start touchkeyboard" apply-off="systemctl stop touchkeyboard"
+              if="env:DEVICE_HAS_TOUCHSCREEN"/>
+      <switch id="sys_screenshot" label="ENABLE ROCKNIX SCREENSHOT" key="rocknix.screenshot.enabled" when="change"/>
+      <switch id="sys_hide_cursor" label="HIDE CURSOR" key="rocknix.sway.hide_cursor" when="change"
+              description="Hide the cursor after a short period of inactivity."
+              if="env:UI_SERVICE~sway"/>
+    </group>
+
+    <group id="sys_hardware" label="HARDWARE">
+      <builtin id="sys_brightness" name="screen-brightness"/>
+
+      <!-- cornerstone reads the key when it starts, hence save-first. -->
+      <list id="sys_bottom_screen" label="BOTTOM SCREEN CONTENT" key="rocknix.bottomscreen.type" default="vc"
+            save-first="true" apply="systemctl restart cornerstone"
+            if="env:DEVICE_HAS_DUAL_SCREEN and builtin:dual-backlight">
+        <option value="off" label="OFF"/>
+        <option value="vc" label="VIRTUAL CONSOLE"/>
+        <option value="cc" label="CONTROL CENTER"/>
+        <option value="vc_cc" label="V.CNSL + C.CNTR"/>
+      </list>
+
+      <!-- output_modes prints "1920x1080 px, 60.000000 Hz (preferred, current)"; the row shows the refresh rate. -->
+      <list id="sys_display_mode" label="DISPLAY MODE" key="system.display_mode" min-options="2" keep-current="true"
+            options="/usr/bin/sh -lc output_modes | awk -F'px, ' 'NF &gt; 1 { sub(/ Hz.*/, &quot; Hz&quot;, $2); print $2 &quot;\t&quot; $2 }'"
+            default-get="/usr/bin/sh -lc output_modes | awk -F'px, ' '/preferred/ { sub(/ Hz.*/, &quot; Hz&quot;, $2); print $2; exit }'"
+            apply="/usr/bin/sh -lc 'set_refresh_rate &quot;$1&quot;' sh {value}"/>
+
+      <switch id="sys_power_led" label="DISABLE POWER LED" key="powerled.disabled" when="change"
+              if="env:DEVICE_PWR_LED_CONTROL"/>
+      <list id="sys_led_color" label="LED COLOR" key="led.color" default="default" keep-current="true"
+            options="/usr/bin/sh -lc '/usr/bin/ledcontrol list'"
+            when="change" save-first="true" apply="/usr/bin/sh -lc '/usr/bin/ledcontrol &quot;$1&quot;' sh {value}"
+            if="env:DEVICE_LED_CONTROL"/>
+      <list id="sys_led_brightness" label="LED BRIGHTNESS" key="led.brightness" default="max"
+            when="change" save-first="true" apply="/usr/bin/ledcontrol brightness {value}"
+            if="env:DEVICE_LED_BRIGHTNESS">
+        <option value="max" label="MAX"/>
+        <option value="mid" label="MID"/>
+        <option value="min" label="MIN"/>
+      </list>
+      <submenu id="sys_stick_leds" menu="analog-sticks-led" label="ANALOG STICKS LED COLOR" if="env:DEVICE_ANALOG_STICKS_LED_CONTROL"/>
+    </group>
+
+    <group id="sys_device" label="DEVICE" if="env:DEVICE_DTB_SWITCH">
+      <list id="sys_device_switch" label="THIS DEVICE IS" get="/usr/bin/device-switch" default="unknown"
+            options="/usr/bin/device-switch --options | tr ' ' '\n'"
+            apply="/usr/bin/device-switch {value}"
+            reboot="prompt" reboot-message="Device will be switched on next reboot"/>
+    </group>
+
+    <group id="sys_storage" label="STORAGE" if="!env:DEVICE_MMC_EJECT=false">
+      <!-- rocknix-automount reads these keys when it restarts, hence save-first. -->
+      <switch id="sys_automount" label="AUTODETECT GAMES CARD" key="system.automount" when="change"
+              save-first="true" apply="/usr/bin/systemctl restart rocknix-automount"/>
+      <switch id="sys_merged_storage" label="ENABLE MERGED STORAGE" key="system.merged.storage" when="change"
+              save-first="true" apply="/usr/bin/systemctl restart rocknix-automount"
+              if="exists:/storage/.ms_supported and conf:system.automount"/>
+      <list id="sys_merged_device" label="MERGED STORAGE PRIMARY CARD" key="system.merged.device" default="default"
+            confirm="WARNING: CHANGING THE PRIMARY CARD CAN CAUSE ACCESS TO GAMES TO BE LOST, REQUIRING MANUAL INTERVENTION TO CORRECT. CONTINUE?"
+            save-first="true" apply="/usr/bin/systemctl restart rocknix-automount"
+            if="exists:/storage/.ms_supported and conf:system.automount">
+        <option value="default" label="DEFAULT"/>
+        <option value="external" label="EXTERNAL"/>
+        <option value="internal" label="INTERNAL"/>
+      </list>
+      <!-- umount fails when the card isn't mounted; the card can be removed either way. -->
+      <action id="sys_eject" label="EJECT MICROSD CARD" arrow="false"
+              run="if [ -e /storage/.ms_supported ]; then /usr/bin/umount -f /storage/roms; /usr/bin/umount -f /storage/games-external; else /usr/bin/umount -f /storage/roms; fi; true"
+              message="You may now remove the card."/>
+    </group>
+
+    <group id="sys_performance" label="PERFORMANCE">
+      <!-- fancontrol reads the key when it restarts, hence save-first. -->
+      <list id="sys_cooling" label="COOLING PROFILE" key="cooling.profile" default="auto"
+            save-first="true" apply="systemctl restart fancontrol" if="env:DEVICE_HAS_FAN">
+        <option value="auto" label="AUTO"/>
+        <option value="quiet" label="QUIET"/>
+        <option value="moderate" label="MODERATE"/>
+        <option value="aggressive" label="AGGRESSIVE"/>
+        <option value="custom" label="CUSTOM"/>
+      </list>
+      <!-- 099-freqfunctions defines one shell function per governor name. -->
+      <list id="sys_cpu_governor" label="DEFAULT SCALING GOVERNOR" key="system.cpugovernor" default="default" keep-current="true"
+            options="{ echo default; tr ' ' '\n' &lt; /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors; } | grep '[a-z]'"
+            apply="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; &quot;$1&quot;' sh {value}"/>
+      <list id="sys_gpu_governor" label="DEFAULT GPU SCALING GOVERNOR" key="system.gpuperf" default="default"
+            options="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; get_available_gpu_governors'"
+            apply="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; gpu_performance_level &quot;$1&quot;' sh {value}"/>
+      <switch id="sys_turbo" label="ENABLE CPU OVERCLOCK" key="enable.turbo-mode" when="change"
+              apply-on="/usr/bin/turbomode enable" apply-off="/usr/bin/turbomode disable"
+              if="env:DEVICE_TURBO_MODE"/>
+      <submenu id="sys_zram" menu="zram" label="ZRAM SWAP"/>
+      <list id="sys_gpu_max_clock" label="GPU MAX CLOCK SPEED" key="gpu-max-clock-speed" default="1050"
+            apply="/usr/lib/autostart/quirks/platforms/SM6115/bin/gpu_max_clock {value}"
+            if="env:HW_DEVICE=SM6115">
+        <option value="320" label="320 MHZ"/>
+        <option value="465" label="465 MHZ"/>
+        <option value="600" label="600 MHZ"/>
+        <option value="745" label="745 MHZ"/>
+        <option value="820" label="820 MHZ"/>
+        <option value="900" label="900 MHZ"/>
+        <option value="950" label="950 MHZ"/>
+        <option value="980" label="980 MHZ"/>
+        <option value="1050" label="1050 MHZ"/>
+      </list>
+      <!-- SM8250 picks a speed; other devices with DEVICE_GPU_OVERCLOCK only turn it on or off. -->
+      <list id="sys_gpu_overclock_speed" label="GPU OVERCLOCK SPEED" key="gpu-overclock-speed" default="0"
+            apply="/usr/lib/autostart/quirks/platforms/$HW_DEVICE/bin/gpu_overclock {value}"
+            if="env:DEVICE_GPU_OVERCLOCK and env:HW_DEVICE=SM8250">
+        <option value="0" label="DISABLED"/>
+        <option value="650" label="650 MHZ"/>
+        <option value="700" label="700 MHZ"/>
+        <option value="725" label="725 MHZ"/>
+        <option value="750" label="750 MHZ"/>
+        <option value="800" label="800 MHZ"/>
+        <option value="855" label="855 MHZ"/>
+        <option value="905" label="905 MHZ"/>
+        <option value="925" label="925 MHZ"/>
+      </list>
+      <switch id="sys_gpu_overclock" label="ENABLE GPU OVERCLOCK" key="enable.gpu-overclock" when="change"
+              apply-on="/usr/lib/autostart/quirks/platforms/$HW_DEVICE/bin/gpu_overclock enable"
+              apply-off="/usr/lib/autostart/quirks/platforms/$HW_DEVICE/bin/gpu_overclock disable"
+              if="env:DEVICE_GPU_OVERCLOCK and !env:HW_DEVICE=SM8250"/>
+      <list id="sys_gpu_driver" label="GPU DRIVER" get="/usr/bin/gpudriver"
+            options="/usr/bin/gpudriver --options | tr ' ' '\n'"
+            apply="/usr/bin/gpudriver {value}"
+            reboot="prompt" reboot-message="GPU driver will be switched on next reboot"
+            if="exists:/usr/bin/gpudriver"/>
+    </group>
+
+    <group id="sys_tweaks" label="TWEAKS" if="exists:/usr/bin/dtb_overlay">
+      <list id="sys_dtb_undervolt" label="undervolt-cpu DTB OVERLAY" get="/usr/bin/dtb_overlay get undervolt-cpu" default="None"
+            options="/usr/bin/dtb_overlay ls undervolt-cpu | tr ' ' '\n'"
+            apply="/usr/bin/dtb_overlay set undervolt-cpu {value}"
+            reboot="prompt" reboot-message="WARNING: You are altering hardware parameters that may yield your system unstable or unbootable. In this case you will need to recover by manually editing extlinux/extlinux.conf on the ROCKNIX partition from a PC, by removing the whole line starting with: FDTOVERLAYS. &#10; The changes will be applied on next reboot">
+        <option value="None"/>
+      </list>
+      <list id="sys_dtb_custom" label="custom DTB OVERLAY" get="/usr/bin/dtb_overlay get custom" default="None"
+            options="/usr/bin/dtb_overlay ls custom | tr ' ' '\n'"
+            apply="/usr/bin/dtb_overlay set custom {value}"
+            reboot="prompt" reboot-message="WARNING: You are altering hardware parameters that may yield your system unstable or unbootable. In this case you will need to recover by manually editing extlinux/extlinux.conf on the ROCKNIX partition from a PC, by removing the whole line starting with: FDTOVERLAYS. &#10; The changes will be applied on next reboot">
+        <option value="None"/>
+      </list>
+    </group>
+
+    <!-- Devices with real suspend. RK3576 and SM8650 were not in the C++ list either. -->
+    <group id="sys_suspend" label="SUSPEND"
+           if="env:HW_DEVICE=AMD64 or env:HW_DEVICE=H700 or env:HW_DEVICE=RK3326 or env:HW_DEVICE=RK3399 or env:HW_DEVICE=RK3566 or env:HW_DEVICE=RK3588 or env:HW_DEVICE=S922X or env:HW_DEVICE=SM6115 or env:HW_DEVICE=SM8250 or env:HW_DEVICE=SM4450 or env:HW_DEVICE=SM8550 or env:HW_DEVICE=SM8750">
+      <list id="sys_suspend_mode" label="DEVICE SUSPEND MODE" key="system.suspendmode" default="default" keep-current="true"
+            options="if [ -e /sys/power/state ]; then echo &quot;default off $(cat /sys/power/state)&quot; | tr ' ' '\n' | grep -v disk; else printf 'default\noff\n'; fi"
+            apply="/usr/bin/suspendmode {value}"/>
+    </group>
+
+    <!-- With hardware suspend off. Like the C++ menu, this follows the stored mode when the menu opens. -->
+    <group id="sys_fake_suspend" label="FAKE SUSPEND" if="conf:system.suspendmode=off">
+      <switch id="sys_fake_suspend_enable" label="ENABLE SUSPEND" key="system.suspend.enable" when="change"/>
+      <switch id="sys_timed_shutdown" label="ENABLE TIMED SHUTDOWN" key="system.suspend.enable_timed_shutdown" when="change"/>
+      <slider id="sys_shutdown_delay" label="SHUTDOWN DELAY" key="system.shutdown_delay" min="0" max="30" step="1" unit="m" scale="60"/>
+      <slider id="sys_shutdown_delay_game" label="SHUTDOWN DELAY (IN GAME)" key="system.shutdown_delay_running_game" min="0" max="30" step="1" unit="m" scale="60"/>
+      <switch id="sys_park_cores" label="ENABLE CORE PARKING" key="system.suspend.park_cores" when="change"/>
+      <switch id="sys_dpms" label="ENABLE DPMS" key="system.suspend.dpms" when="change"/>
+    </group>
+
+    <!-- batteryplus reads the key when it restarts, hence save-first. -->
+    <group id="sys_battery" label="BATTERY" if="exists:/usr/bin/batteryplus">
+      <switch id="sys_batteryplus" label="ENABLE BATTERYPLUS" key="system.batteryplus.enabled"
+              description="Enable batteryplus voltage-based capacity estimates."
+              save-first="true" apply="systemctl restart batteryplus"/>
+    </group>
+
+    <!-- RK3326 devices. -->
+    <list id="sys_multimedia_keys" label="MULTIMEDIA KEYS" key="system.multimediakeys.enabled" default="auto"
+          reboot="notice" if="env:HW_DEVICE=RK3326">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <builtin id="sys_r36_button_led" name="r36-button-led" if="env:HW_DEVICE=RK3326 and exists:/sys/class/leds/keros::ambient"/>
+    <!-- Like the C++ menu, the choice is stored even where the LED doesn't exist. -->
+    <list id="sys_r36_power_led" label="POWER LED COLOR" key="option_powerled" default="on"
+          apply="if [ {value} = off ]; then v=0; else v=1; fi; echo $v 2&gt;/dev/null &gt; /sys/class/leds/blue:power/brightness; true"
+          if="env:HW_DEVICE=RK3326">
+      <option value="on" label="on"/>
+      <option value="off" label="off"/>
+    </list>
+
+    <group id="sys_advanced" label="ADVANCED" if="builtin:ui-full">
+      <submenu id="sys_developer" menu="developer" label="FRONTEND DEVELOPER OPTIONS"/>
+      <submenu id="sys_security" label="SECURITY" title="SECURITY">
+        <text id="sys_root_password" label="ROOT PASSWORD" key="root.password" apply="setrootpass {value}"/>
+      </submenu>
+      <submenu id="sys_reset" menu="reset" label="SYSTEM MANAGEMENT AND RESET"/>
+    </group>
+  </menu>
+</menus>

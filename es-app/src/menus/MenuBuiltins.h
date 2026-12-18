@@ -27,6 +27,7 @@ namespace menus
 		std::function<void(const std::function<void()>&)> addSaveFunc; // nullptr in the main menu
 		std::function<void()> close;                                    // saves and closes the menu; nullptr in the main menu
 		std::function<void()> requestRebootNotice;                      // "REBOOT REQUIRED" once when the menu closes
+		std::function<void(const std::string&)> requestHook;            // run a named hook once when the menu closes
 	};
 
 	class MenuBuiltins
@@ -42,7 +43,7 @@ namespace menus
 		static void registerOpener(const std::string& name, const Opener& opener, const LabelFunc& defaultLabel = nullptr, void* owner = nullptr);
 		static void registerRows(const std::string& name, const RowInserter& inserter, void* owner = nullptr);
 		static void registerPredicate(const std::string& name, const Predicate& predicate);
-		static void registerHook(const std::string& name, const Hook& hook);
+		static void registerHook(const std::string& name, const Hook& hook, void* owner = nullptr);
 		static void unregisterOwner(void* owner);
 
 		static bool hasOpener(const std::string& name);
