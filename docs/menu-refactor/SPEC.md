@@ -1,6 +1,6 @@
 # Config-driven menus for ROCKNIX EmulationStation: proposal
 
-Status: approved by sydarn on 2026-12-17. Phase 0 is in progress on branch `declarative-menus`.
+Status: approved by sydarn on 2026-12-17. Phases 0–4 (§9) are implemented on branch `declarative-menus` and tested on desktop builds, not yet on a device.
 Based on: `ROCKNIX/emulationstation-next` master `566b1c8` and `ROCKNIX/distribution` next `3f79917a74` (both 2026-12-17).
 
 ## 1. Goal
