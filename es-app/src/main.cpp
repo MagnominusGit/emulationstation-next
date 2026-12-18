@@ -37,6 +37,7 @@
 #include "RetroAchievements.h"
 #include "TextToSpeech.h"
 #include "Paths.h"
+#include "menus/MenuConfig.h"
 #include "resources/TextureData.h"
 #include "Scripting.h"
 #include "watchers/WatchersManager.h"
@@ -240,6 +241,15 @@ bool parseArgs(int argc, char* argv[])
 		{
 			Settings::getInstance()->setBool("ForceDisableFilters", true);
 		}
+		else if (strcmp(argv[i], "--check-menus") == 0)
+		{
+			// Validate menus.d files without starting the UI: --check-menus [dir-or-file ...]
+			std::vector<std::string> menuPaths;
+			for (int j = i + 1; j < argc && strncmp(argv[j], "--", 2) != 0; j++)
+				menuPaths.push_back(argv[j]);
+
+			exit(menus::MenuConfig::checkAndDump(menuPaths, std::cout));
+		}
 		else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0)
 		{
 #ifdef WIN32
@@ -270,6 +280,7 @@ bool parseArgs(int argc, char* argv[])
 				"--force-kiosk		Force the UI mode to be Kiosk\n"
 				"--force-disable-filters		Force the UI to ignore applied filters in gamelist\n"
 				"--home [path]		Directory to use as home path\n"
+				"--check-menus [paths]	check menus.d files (default: the standard menu dirs), print the menu tree and exit\n"
 				"--help, -h			summon a sentient, angry tuba\n\n"
 				"--monitor [index]			monitor index\n\n"				
 				"More information available in README.md.\n";

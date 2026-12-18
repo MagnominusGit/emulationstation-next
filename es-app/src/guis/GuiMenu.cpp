@@ -63,6 +63,9 @@
 #include "Gamelist.h"
 #include "TextToSpeech.h"
 #include "Paths.h"
+#include "menus/GuiConfigMenu.h"
+#include "menus/MenuBuiltins.h"
+#include "menus/MenuConfig.h"
 #include <set> 
 
 #if !WIN32
@@ -132,6 +135,36 @@
 
 GuiMenu::GuiMenu(Window *window, bool animate) : GuiComponent(window), mMenu(window, _("MAIN MENU").c_str())
 {
+	registerMenuBuiltins();
+
+	// Menus defined in menus.d replace the built-in main menu.
+	if (!addMainMenuEntriesFromConfig())
+		addDefaultMainMenuEntries();
+
+	addChild(&mMenu);
+	addVersionInfo();
+	setSize(mMenu.getSize());
+
+	if (animate)
+	{
+		if (Renderer::ScreenSettings::fullScreenMenus())
+			animateTo(Vector2f((Renderer::getScreenWidth() - getSize().x()) / 2, (Renderer::getScreenHeight() - getSize().y()) / 2));
+		else
+			animateTo(Vector2f((Renderer::getScreenWidth() - mSize.x()) / 2, Renderer::getScreenHeight() * 0.15f));
+	}
+	else
+	{
+		if (Renderer::ScreenSettings::fullScreenMenus())
+			setPosition((Renderer::getScreenWidth() - mSize.x()) / 2, (Renderer::getScreenHeight() - mSize.y()) / 2);
+		else
+			setPosition((Renderer::getScreenWidth() - mSize.x()) / 2, Renderer::getScreenHeight() * 0.15f);
+	}
+}
+
+void GuiMenu::addDefaultMainMenuEntries()
+{
+	Window* window = mWindow;
+
 	// MAIN MENU
 	bool isFullUI = !UIModeController::getInstance()->isUIModeKid() && !UIModeController::getInstance()->isUIModeKiosk();
 
@@ -225,25 +258,90 @@ GuiMenu::GuiMenu(Window *window, bool animate) : GuiComponent(window), mMenu(win
 #else
 	addEntry(_("QUIT").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
 #endif
-	
-	addChild(&mMenu);
-	addVersionInfo();
-	setSize(mMenu.getSize());
+}
 
-	if (animate)
+GuiMenu::~GuiMenu()
+{
+	menus::MenuBuiltins::unregisterOwner(this);
+}
+
+bool GuiMenu::addMainMenuEntriesFromConfig()
+{
+	auto mainMenu = menus::MenuConfig::getInstance().getMenu("main");
+	if (mainMenu == nullptr)
+		return false;
+
+	mMainMenuBuilder = std::unique_ptr<menus::MenuBuilder>(new menus::MenuBuilder(mWindow, &mMenu, nullptr));
+	mMainMenuBuilder->build(mainMenu);
+
+	if (mMainMenuBuilder->getRowCount() == 0)
 	{
-		if (Renderer::ScreenSettings::fullScreenMenus())
-			animateTo(Vector2f((Renderer::getScreenWidth() - getSize().x()) / 2, (Renderer::getScreenHeight() - getSize().y()) / 2));
-		else
-			animateTo(Vector2f((Renderer::getScreenWidth() - mSize.x()) / 2, Renderer::getScreenHeight() * 0.15f));
+		// Never leave the user without a menu.
+		LOG(LogError) << "Menus: the 'main' menu from menus.d has no visible rows, using the built-in main menu";
+		mMainMenuBuilder.reset();
+		mMenu.clear();
+		return false;
 	}
-	else
+
+	if (mainMenu->has("title"))
+		mMenu.setTitle(_(mainMenu->attr("title").c_str()));
+
+	return true;
+}
+
+// Names that menus.d files can use for the parts of the menu that are still C++:
+// <submenu menu="name"> opens these when no menu file defines a menu with that id.
+void GuiMenu::registerMenuBuiltins()
+{
+	using menus::MenuBuiltins;
+
+	MenuBuiltins::registerOpener("game-settings", [this](Window*) { openGamesSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("controllers", [](Window* window) { GuiControllersSettings::openControllersSettings(window); },
+		[] { return GuiControllersSettings::getControllersSettingsLabel(); }, this);
+	MenuBuiltins::registerOpener("ui-settings", [this](Window*) { openUISettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("collections", [this](Window*) { openCollectionSystemSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("sound-settings", [this](Window*) { openSoundSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("network-settings", [this](Window*) { openNetworkSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("scraper", [this](Window*) { openScraperSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("updates", [this](Window*) { openUpdatesSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("system-settings", [this](Window*) { openSystemSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("system-information", [this](Window*) { openSystemInformations(); }, nullptr, this);
+	MenuBuiltins::registerOpener("unlock-ui-mode", [this](Window*) { exitKidMode(); }, nullptr, this);
+	MenuBuiltins::registerOpener("quit", [this](Window*) { openQuitMenu(); }, nullptr, this);
+	MenuBuiltins::registerOpener("retroachievements", [this](Window*)
 	{
-		if (Renderer::ScreenSettings::fullScreenMenus())
-			setPosition((Renderer::getScreenWidth() - mSize.x()) / 2, (Renderer::getScreenHeight() - mSize.y()) / 2);
-		else
-			setPosition((Renderer::getScreenWidth() - mSize.x()) / 2, Renderer::getScreenHeight() * 0.15f);
-	}
+		if (!checkNetwork())
+			return;
+
+		GuiRetroAchievements::show(mWindow);
+	}, nullptr, this);
+
+	// Submenus of System Settings and others, for later phases.
+	MenuBuiltins::registerOpener("zram", [this](Window*) { openZramSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("reset", [this](Window*) { openResetOptions(); }, nullptr, this);
+	MenuBuiltins::registerOpener("developer", [this](Window*) { openDeveloperSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("services", [this](Window*) { openServicesSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("retroachievements-settings", [this](Window*) { openRetroachievementsSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("netplay-settings", [this](Window*) { openNetplaySettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("missing-bios", [this](Window*) { openMissingBiosSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("format-drive", [this](Window*) { openFormatDriveSettings(); }, nullptr, this);
+	MenuBuiltins::registerOpener("screensaver", [this](Window*) { openScreensaverOptions(); }, nullptr, this);
+	MenuBuiltins::registerOpener("input-config", [this](Window*) { openConfigInput(); }, nullptr, this);
+	MenuBuiltins::registerOpener("analog-sticks-led", [this](Window*) { openAnalogSticksLedControls(); }, nullptr, this);
+
+#ifdef _ENABLE_KODI_
+	MenuBuiltins::registerRows("kodi", [this](menus::BuiltinRowContext& context)
+	{
+		std::string label = context.node->has("label") ? _(context.node->attr("label").c_str()) : _("KODI MEDIA CENTER");
+		context.menu->addEntry(label, false, [this]
+		{
+			Window *window = mWindow;
+			delete this;
+			if (!ApiSystem::getInstance()->launchKodi(window))
+				LOG(LogWarning) << "Shutdown terminated with non-zero result!";
+		}, context.node->attr("icon", "iconKodi"));
+	}, this);
+#endif
 }
 
 void GuiMenu::openResetOptions()

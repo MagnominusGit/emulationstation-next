@@ -1,6 +1,6 @@
 # Config-driven menus for ROCKNIX EmulationStation: proposal
 
-Status: draft for review. Nothing is implemented yet.
+Status: approved by sydarn on 2026-12-17. Phase 0 is in progress on branch `declarative-menus`.
 Based on: `ROCKNIX/emulationstation-next` master `566b1c8` and `ROCKNIX/distribution` next `3f79917a74` (both 2026-12-17).
 
 ## 1. Goal
@@ -49,10 +49,10 @@ The same handful of patterns repeat across all ~360 rows:
 ## 4. Files and loading
 
 - **Format:** XML, parsed with the pugixml that ES already links. This matches `es_features.cfg` and `es_systems.cfg`, and the distro build already edits ES XML with `xmlstarlet`.
-- **Distro menus:** `<ES system dir>/menus.d/*.xml`, read-only, replaced on update. Device quirks or other packages can add files here, for example `50-sm8250.xml` or `80-portmaster.xml`.
-- **User menus:** `<ES user dir>/menus.d/*.xml`, loaded after the distro files so users can override or add entries.
+- **Distro menus:** `/usr/share/emulationstation/menus.d/*.xml`, read-only, replaced on update. Device quirks or other packages can add files here, for example `50-sm8250.xml` or `80-portmaster.xml`. ES also reads `menus.d/` next to its executable, so a desktop build picks up the repo's copy.
+- **User menus:** `<ES user dir>/menus.d/*.xml` (`/storage/.config/emulationstation/menus.d` on ROCKNIX), loaded after the distro files so users can override or add entries.
 - **Load order:** within a directory, files load in filename order. All menus are loaded once at startup. Values, options and conditions are evaluated each time a menu opens.
-- **Checking without a device:** `emulationstation --check-menus [dir]` parses everything, reports errors and prints the resulting tree without starting the UI. This is meant for distro CI and for plugin authors on a PC.
+- **Checking without a device:** `emulationstation --check-menus [dir-or-file ...]` parses everything, reports errors and warnings with file and line, prints the resulting tree, and exits 1 if there were errors, without starting the UI. With no paths it checks the standard directories. This is meant for distro CI and for plugin authors on a PC. An entry with an error is skipped; the rest of the file still loads.
 
 ### Merging
 
@@ -68,17 +68,17 @@ Ten elements:
 | Element | What it is |
 |---|---|
 | `<menu id title>` | A screen. `id="main"` is the root. |
-| `<group label>` | Section header with children. Hidden automatically when no child is visible. Can also carry a shared `apply` (§5.4). |
-| `<submenu label menu="id">` | Row that opens another menu. Children can also be written inline. |
+| `<group label>` | Section header with children. Hidden automatically when no child is visible. Can also carry a shared `apply` (§5.4). Whether headers are drawn at all is up to the theme, as for the C++ menus. |
+| `<submenu label menu="id">` | Row that opens another menu. Children can also be written inline. `menu` names a menu from the files or, if no file defines one with that id, a builtin (§7). Without `label`, the builtin's own label is used. |
 | `<switch>` | On/off. |
 | `<list>` | One choice from options. |
 | `<slider>` | Number in a range. |
 | `<text>` | Free text input. `password="true"` masks it. |
-| `<action>` | Row that runs something when pressed. |
+| `<action run="cmd">` | Row that runs a command when pressed. Takes `confirm`, `show-output`, `reboot`, `reboot-message` and `hook` from §5.2. |
 | `<info>` | Read-only value, such as the IP address or version. |
 | `<builtin name>` | Inserts a row, rows or submenu that ES implements in C++ (§7). |
 
-Every element can take `id`, `label`, `description`, `if` (§5.3) and `icon` (main menu only).
+Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu and action rows can also take `icon`, which themes show in the main menu. The main menu (`id="main"`) holds only submenu, action, info and builtin rows.
 
 ### 5.1 Values (`switch`, `list`, `slider`, `text`)
 
@@ -101,10 +101,10 @@ Every element can take `id`, `label`, `description`, `if` (§5.3) and `icon` (ma
 | `apply-on="cmd"` / `apply-off="cmd"` | Switch only: a different command for each direction. This avoids rewriting every `enable`/`disable` script. |
 | `when="close"` | Default. Applied when the menu closes, and only if the value changed. |
 | `when="change"` | Applied immediately when the widget changes, as most switches do today. |
-| `reload="true"` | Apply immediately, then rebuild the menu with the cursor on the same row. Dependent rows reappear or disappear via `if`. |
-| `confirm="text"` | Yes/no box before applying. On "no" the change is reverted. |
+| `reload="true"` | Rebuild the menu after a change, with the cursor on the same row, so dependent rows appear or disappear via `if`. Unsaved changes to other rows survive the rebuild. If the row has its own `apply` it runs first; otherwise the row is applied with the rest when the menu closes. |
+| `confirm="text"` | Yes/no box before applying. For a row applied immediately it appears at once, and "no" reverts the change. For a row applied on close it appears as the menu closes, and "no" leaves the stored value alone. |
 | `reboot="notice"` | Show "REBOOT REQUIRED" once when the menu closes. |
-| `reboot="prompt"` | Show the "reboot now / later" box after applying. |
+| `reboot="prompt"` | Show the "reboot now / later" box after applying. `reboot-message="text"` replaces its default text. |
 | `show-output="true"` | Show the command's stdout in a message box if it isn't empty. Covers the USB-network IP, Tailscale login URL and support-file result. |
 | `hook="reload-views"` | Named ES-internal step, deduplicated and run once on close (§7). |
 
@@ -112,7 +112,7 @@ Every element can take `id`, `label`, `description`, `if` (§5.3) and `icon` (ma
 
 ### 5.3 Conditions (`if`)
 
-A small expression language with `&&`, `||`, `!` and parentheses. Each test is one of:
+A small expression language with `&&`, `||`, `!` and parentheses. Because `&` has to be written `&amp;` in XML, `and`, `or` and `not` are accepted too, and the shipped files use them. Each test is one of:
 
 | Test | True when |
 |---|---|
@@ -121,9 +121,10 @@ A small expression language with `&&`, `||`, `!` and parentheses. Each test is o
 | `exists:/path` | the file exists (replaces `isScriptingSupported`) |
 | `conf:key` / `conf:key=v` | SystemConf value is `1`/`true` / equals `v` |
 | `setting:Name` / `setting:Name=v` | same, for `es_settings.cfg` |
-| `value:id` / `value:id=v` | another entry in the same menu currently has this value (used with `reload`) |
+| `value:id` / `value:id=v` | an entry above this one in the same menu is on / currently has this value (used with `reload`) |
 | `cmd:command` | the command exits 0. Allowed but discouraged, because it runs every time the menu opens. |
-| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay` |
+| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements` |
+| `true` / `false` | always / never, for switching an entry off while testing |
 
 Conditions are evaluated when a menu opens, which matches today's behaviour. `reload="true"` reopens the menu, so conditions update after a toggle.
 
@@ -233,7 +234,7 @@ These are inserted with `<builtin name="..."/>`. A builtin can be one row, sever
 - **Audio:** `system-volume` (live mixer), `music-playlist`.
 - **Quit:** `restart-es`, `reboot`, `shutdown`, `fast-shutdown`, `suspend`. These use ES's own `quitES` path.
 - **Hooks** for `hook=`: `reload-views`, `reload-gamelists`, `reload-locale`, `set-swap-interval`, `log-init`, `reset-file-cache`, `play-music`.
-- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`.
+- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`.
 
 Phase 0 (§9) wraps the existing `open*` functions as builtins without rewriting them. The builtin list shrinks as more moves to config.
 
@@ -269,6 +270,7 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
   - A registry that wraps the existing `open*` functions as builtins.
   - A `menus.d/00-rocknix.xml` that recreates today's main menu entirely from builtins.
   - Acceptance: menus are pixel-identical on device. With the XML removed, ES falls back to C++.
+  - Status: implemented on `declarative-menus`. On a desktop ROCKNIX build, the main menu, Controllers, System Settings and Quit screens are pixel-identical with and without the XML (clock masked), and `docs/menu-refactor/examples/90-engine-test.xml` exercises every primitive. Not yet tried on a device.
 - **Phase 1, simple menus.** Reset, ZRAM, network services, Sound, Developer options. These are mostly key-bound switches and lists. Delete the replaced C++ in the same PR.
 - **Phase 2, System Settings and Updates.** The largest function, about 1,600 lines. Needs the §8 script changes, so it pairs with distro PRs.
 - **Phase 3, scoped menus.** The global, per-system and per-game option menus (`popSpecificConfigurationGui`, Latency Reduction, System Options) take a `{config}` key prefix and an inherited "DEFAULT" option. Converge with `es_features.cfg`, which already does this for emulator options.
@@ -277,6 +279,13 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
 Translation: labels and descriptions go through gettext with the same strings as today, so the existing `.po` files keep working. An extraction step (`xgettext` ITS rules or a small script) adds strings from the XML to `es-app.pot`.
 
 ## 10. Open questions for maintainers
+
+sydarn approved the spec as proposed. That settles Q1 (XML) and Q2 (store only on success). Q3–Q6 had no proposal, so these are the working defaults until someone says otherwise:
+
+- **Q3:** non-ROCKNIX branches stay until Phase 4.
+- **Q4:** the paths in §4.
+- **Q5:** each ported row keeps its current timing, per the behaviour-identical principle.
+- **Q6:** dead rows are simply not carried over when their menu is ported. The C++ goes in Phase 4.
 
 1. **XML OK?** The alternatives are TOML (needs a new library) or JSON (rapidjson is already linked, but comments aren't allowed).
 2. **Store on failure?** Today most rows store the new value even if the command fails. Keyboard stores only on success. The proposal is to store only on success everywhere, which is a small behaviour change.

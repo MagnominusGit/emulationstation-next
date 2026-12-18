@@ -10,6 +10,10 @@
 #include "KeyboardMapping.h"
 #include "utils/VectorEx.h"
 
+#include <memory>
+
+namespace menus { class MenuBuilder; }
+
 struct DecorationSetInfo
 {
         DecorationSetInfo() {}
@@ -27,6 +31,7 @@ class GuiMenu : public GuiComponent
 {
 public:
         GuiMenu(Window* window, bool animate = true);
+        ~GuiMenu();
 
         bool input(InputConfig* config, Input input) override;        
         std::vector<HelpPrompt> getHelpPrompts() override;      
@@ -42,6 +47,9 @@ public:
 
 private:
         void addEntry(const std::string& name, bool add_arrow, const std::function<void()>& func, const std::string iconName = "");
+        void addDefaultMainMenuEntries();
+        bool addMainMenuEntriesFromConfig();
+        void registerMenuBuiltins();
         void addVersionInfo();
         void openCollectionSystemSettings();
         void openConfigInput(); 
@@ -78,6 +86,7 @@ private:
         void openSystemEmulatorSettings(SystemData* system);
 
         MenuComponent mMenu;
+        std::unique_ptr<menus::MenuBuilder> mMainMenuBuilder;
         std::shared_ptr<TextComponent> mVersion;
 
         static std::shared_ptr<OptionListComponent<std::string>> createRatioOptionList(Window *window, std::string configname);

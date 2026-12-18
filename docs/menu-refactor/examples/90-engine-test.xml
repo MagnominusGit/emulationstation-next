@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Exercises every primitive of the menu engine. Not shipped: copy it into a
+  menus.d directory to try it. Commands append to /storage/menu-test.log.
+-->
+<menus>
+  <menu id="main">
+    <submenu id="engine_test" menu="engine-test" label="MENU ENGINE TEST" icon="iconAdvanced" before="quit"/>
+  </menu>
+
+  <menu id="engine-test" title="MENU ENGINE TEST">
+    <group label="VALUES">
+      <switch id="t_switch" label="SWITCH, APPLIED ON CHANGE" key="test.switch" when="change"
+              apply-on="echo switch-on >> /storage/menu-test.log"
+              apply-off="echo switch-off >> /storage/menu-test.log"/>
+      <list id="t_list" label="LIST, STATIC AND SCRIPT OPTIONS" key="test.list" keep-current="true"
+            options="printf 'b\tBRAVO\nc\tCHARLIE\n'"
+            apply="echo list={value} >> /storage/menu-test.log">
+        <option value="a" label="ALPHA"/>
+      </list>
+      <slider id="t_slider" label="SLIDER, MINUTES STORED AS SECONDS" key="test.slider"
+              min="0" max="30" step="5" unit=" MIN" scale="60" default="300"/>
+      <text id="t_text" label="TEXT, PASSWORD" key="test.text" password="true"
+            apply="echo text-length=$(printf %s {value} | wc -c) >> /storage/menu-test.log"/>
+      <info label="INFO FROM A SCRIPT" get="echo 'hello from get'"/>
+    </group>
+
+    <group label="FAILURES">
+      <switch id="t_fail" label="SWITCH WHOSE APPLY FAILS" key="test.fail" when="change" apply="false"/>
+    </group>
+
+    <group label="GROUP APPLY AND RELOAD">
+      <group apply="echo group enabled={g_enabled} size={g_size} algo={g_algo} >> /storage/menu-test.log">
+        <switch id="g_enabled" label="SHOW MORE ROWS" key="test.g.enabled" reload="true"/>
+        <switch id="g_algo" label="ALGORITHM ZSTD" key="test.g.algo" on="zstd" off="lz4" if="value:g_enabled"/>
+        <list id="g_size" label="SIZE" key="test.g.size" default="100%" if="value:g_enabled">
+          <option value="50%"/>
+          <option value="100%"/>
+          <option value="150%"/>
+        </list>
+      </group>
+    </group>
+
+    <group label="ACTIONS">
+      <action label="ACTION WITH CONFIRM AND OUTPUT" confirm="RUN THE TEST ACTION?"
+              run="echo action-ran >> /storage/menu-test.log; echo 'Action output shown in a box'" show-output="true"/>
+      <action label="ACTION WITH REBOOT NOTICE" run="true" reboot="notice"/>
+      <submenu label="INLINE SUBMENU">
+        <switch label="NESTED SWITCH" key="test.nested"/>
+      </submenu>
+    </group>
+
+    <group label="CONDITIONS">
+      <info label="SHOWN: ENV HOME IS /storage" get="echo yes" if="env:HOME=/storage"/>
+      <info label="HIDDEN: FALSE" get="echo no" if="false"/>
+      <info label="SHOWN: EXISTS AND NOT CONF" get="echo yes" if="exists:/storage and not conf:test.never"/>
+    </group>
+
+    <group label="EMPTY GROUP, SHOULD NOT APPEAR">
+      <info label="HIDDEN" get="echo no" if="false"/>
+    </group>
+  </menu>
+</menus>

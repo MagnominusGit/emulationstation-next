@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ROCKNIX main menu, Phase 0 of docs/menu-refactor/SPEC.md.
+
+  Same entries, order, icons and conditions as the built-in main menu in
+  es-app/src/guis/GuiMenu.cpp (addDefaultMainMenuEntries). Every entry still
+  opens the existing C++ screen: <submenu menu="name"> falls back to the
+  builtin of that name while no menu file defines a menu with that id.
+
+  The distro installs this file to /usr/share/emulationstation/menus.d/.
+  Without it, ES shows the built-in main menu.
+-->
+<menus>
+  <menu id="main" title="MAIN MENU">
+    <!-- Only exists when ES is built with Kodi support (not on ROCKNIX today). -->
+    <builtin id="kodi" name="kodi" if="exists:/usr/bin/kodi and !conf:kodi.enabled=0"/>
+
+    <submenu id="retroachievements" menu="retroachievements" label="RETROACHIEVEMENTS" icon="iconRetroachievements"
+             if="builtin:retroachievements and conf:global.retroachievements and setting:RetroachievementsMenuitem and !conf:global.retroachievements.username="/>
+
+    <!-- Full UI. Kid and kiosk modes get the group below instead. -->
+    <group id="full_ui" if="builtin:ui-full">
+      <submenu id="game_settings" menu="game-settings" label="GAME SETTINGS" icon="iconGames"/>
+      <!-- No label: the C++ label is used. -->
+      <submenu id="controllers" menu="controllers" icon="iconControllers"/>
+      <submenu id="ui_settings" menu="ui-settings" label="USER INTERFACE SETTINGS" icon="iconUI"/>
+      <submenu id="collections" menu="collections" label="GAME COLLECTION SETTINGS" icon="iconAdvanced"/>
+      <submenu id="sound_settings" menu="sound-settings" label="SOUND SETTINGS" icon="iconSound"/>
+      <submenu id="network_settings" menu="network-settings" label="NETWORK SETTINGS" icon="iconNetwork" if="exists:/usr/bin/wifictl"/>
+      <submenu id="scraper" menu="scraper" label="SCRAPER" icon="iconScraper"/>
+      <submenu id="updates" menu="updates" label="UPDATES &amp; DOWNLOADS" icon="iconUpdates"/>
+      <submenu id="system_settings" menu="system-settings" label="SYSTEM SETTINGS" icon="iconSystem"/>
+    </group>
+
+    <group id="restricted_ui" if="!builtin:ui-full">
+      <submenu id="information" menu="system-information" label="INFORMATION" icon="iconSystem"/>
+      <submenu id="unlock_ui" menu="unlock-ui-mode" label="UNLOCK USER INTERFACE MODE" icon="iconAdvanced"/>
+    </group>
+
+    <submenu id="quit" menu="quit" label="QUIT" icon="iconQuit"/>
+  </menu>
+</menus>

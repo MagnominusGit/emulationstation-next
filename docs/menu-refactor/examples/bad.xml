@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Deliberately broken, to show what emulationstation --check-menus reports. -->
+<menus>
+  <menu id="main">
+    <switch key="no.label"/>
+    <lsit id="typo" label="TYPO IN ELEMENT"/>
+    <list id="empty_list" label="LIST WITHOUT OPTIONS" key="x"/>
+    <info label="BAD CONDITION" get="echo x" if="env:FOO and (conf:bar"/>
+    <info label="UNKNOWN TEST" get="echo x" if="file:/tmp"/>
+    <switch label="UNKNOWN ATTRIBUTE" key="y" colour="red"/>
+    <action label="ANCHOR NOT FOUND" run="true" after="does_not_exist"/>
+    <remove id="nothing_here"/>
+  </menu>
+</menus>
