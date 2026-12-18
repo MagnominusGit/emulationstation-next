@@ -72,13 +72,12 @@ namespace menus
 			return out.str();
 		}
 
-		std::string readKey(const NodePtr& node)
+		std::string readKey(const std::string& key, bool es)
 		{
-			const std::string key = node->attr("key");
 			if (key.empty())
 				return "";
 
-			if (node->attr("store") != "es")
+			if (!es)
 				return SystemConf::getInstance()->get(key);
 
 			auto settings = Settings::getInstance();
@@ -150,9 +149,11 @@ namespace menus
 		std::vector<Store> stores;
 	};
 
-	MenuBuilder::MenuBuilder(Window* window, MenuComponent* menu, GuiSettings* settings)
+	MenuBuilder::MenuBuilder(Window* window, MenuComponent* menu, GuiSettings* settings, const MenuScope* scope)
 		: mWindow(window), mMenu(menu), mSettings(settings), mSuppressCallbacks(0), mGeneratedIds(0), mRowCount(0), mRebootNotice(false)
 	{
+		if (scope != nullptr)
+			mScope = *scope;
 	}
 
 	MenuBuilder::~MenuBuilder()
@@ -277,7 +278,19 @@ namespace menus
 				context.close = [settings] { settings->close(); };
 				context.requestRebootNotice = [this] { mRebootNotice = true; };
 				context.requestHook = [this](const std::string& name) { mHooks.insert(name); };
+				context.settings = settings;
+
+				std::string focusId = node->id();
+				context.requestRebuild = [this, focusId]
+				{
+					if (onReload != nullptr)
+					{
+						auto callback = onReload;
+						callback(getPendingValues(), focusId);
+					}
+				};
 			}
+			context.scope = &mScope;
 
 			if (MenuBuiltins::insertRows(node->attr("name"), context))
 				mRowCount++;
@@ -351,17 +364,23 @@ namespace menus
 		{
 			// `title` is the picker's title when it differs from the row label.
 			auto list = std::make_shared<OptionListComponent<std::string>>(mWindow, node->has("title") ? tr(node->attr("title")) : label, false);
-			auto options = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
+			struct Option
+			{
+				std::string value;
+				std::string label;
+				std::string description; // shown under the option in the picker
+			};
+			auto options = std::make_shared<std::vector<Option>>();
 
 			for (auto& child : node->children)
 				if (child->type == "option")
-					options->push_back(std::make_pair(child->attr("value"), child->has("label") ? tr(child->attr("label")) : child->attr("value")));
+					options->push_back({ child->attr("value"), child->has("label") ? tr(child->attr("label")) : child->attr("value"), tr(child->attr("description")) });
 
 			if (node->has("options"))
 			{
 				auto command = substitute(node->attr("options"), [this](const std::string& name, std::string& value) { return lookup(name, nullptr, value); });
 				for (auto& option : parseOptions(runCommand(command).output))
-					options->push_back(option);
+					options->push_back({ option.first, option.second, "" });
 			}
 
 			// Rows like DISPLAY MODE only make sense with a choice to make.
@@ -370,7 +389,7 @@ namespace menus
 
 			auto isOption = [options](const std::string& value)
 			{
-				return std::any_of(options->cbegin(), options->cend(), [&value](const std::pair<std::string, std::string>& o) { return o.first == value; });
+				return std::any_of(options->cbegin(), options->cend(), [&value](const Option& o) { return o.value == value; });
 			};
 
 			// A value that isn't among the options is kept (keep-current), or replaced by
@@ -379,13 +398,13 @@ namespace menus
 			if (!isOption(raw))
 			{
 				if (node->attr("keep-current") == "true" && !raw.empty())
-					options->push_back(std::make_pair(raw, raw));
+					options->push_back({ raw, raw, "" });
 				else if (node->has("default") && isOption(node->attr("default")))
 					selected = node->attr("default");
 			}
 
 			if (options->empty())
-				options->push_back(std::make_pair(raw, raw)); // an empty list can't be read
+				options->push_back({ raw, raw, "" }); // an empty list can't be read
 
 			auto fill = [list, options](const std::string& selected)
 			{
@@ -394,9 +413,12 @@ namespace menus
 				bool any = false;
 				for (auto& option : *options)
 				{
-					bool select = !any && option.first == selected;
+					bool select = !any && option.value == selected;
 					any = any || select;
-					list->add(option.second, option.first, select, false);
+					if (option.description.empty())
+						list->add(option.label, option.value, select, false);
+					else
+						list->addEx(option.label, option.description, option.value, select, false, false);
 				}
 
 				if (any)
@@ -501,6 +523,16 @@ namespace menus
 			return true;
 		};
 
+		context.scopeTest = [this, node](const std::string& kind, const std::string& arg)
+		{
+			bool known = false;
+			bool result = mScope.test(kind, arg, known);
+			if (!known)
+				LOG(LogWarning) << "Menus: " << node->where() << ": unknown test " << kind << ":" << arg;
+
+			return result;
+		};
+
 		return evaluateCondition(node->attr("if"), context);
 	}
 
@@ -521,7 +553,7 @@ namespace menus
 		}
 
 		if (value.empty() && node->has("key"))
-			value = readKey(node);
+			value = readKey(keyOf(node), node->attr("store") == "es");
 
 		if (value.empty() && node->has("default-get"))
 		{
@@ -557,7 +589,24 @@ namespace menus
 			return true;
 		}
 
-		return false;
+		// {config}, {system}, {emulator}, {core}
+		return mScope.lookup(name, value);
+	}
+
+	std::string MenuBuilder::keyOf(const NodePtr& node) const
+	{
+		std::string key = node->attr("key");
+		if (key.find('{') == std::string::npos)
+			return key;
+
+		for (const char* name : { "config", "system", "emulator", "core" })
+		{
+			std::string value;
+			mScope.lookup(name, value);
+			key = Utils::String::replace(key, std::string("{") + name + "}", value);
+		}
+
+		return key;
 	}
 
 	void MenuBuilder::onEntryChanged(Entry* e)
@@ -645,7 +694,7 @@ namespace menus
 				continue;
 
 			ApplyPlan::Store store;
-			store.key = entry->node->attr("key");
+			store.key = keyOf(entry->node);
 			store.es = entry->node->attr("store") == "es";
 			store.value = entry->read();
 			store.boolValue = isTruthy(store.value); // on="0" off="1" stores an inverted bool
@@ -865,17 +914,19 @@ namespace menus
 
 	void MenuBuilder::openSubmenu(const NodePtr& node)
 	{
+		MenuScope scope = mScope.forSubmenu();
+
 		if (!node->children.empty())
 		{
-			GuiConfigMenu::open(mWindow, node);
+			GuiConfigMenu::open(mWindow, node, scope);
 			return;
 		}
 
 		const std::string target = node->attr("menu");
-		if (GuiConfigMenu::open(mWindow, target))
+		if (GuiConfigMenu::open(mWindow, target, scope))
 			return;
 
-		if (MenuBuiltins::open(target, mWindow))
+		if (MenuBuiltins::open(target, mWindow, scope))
 			return;
 
 		LOG(LogError) << "Menus: " << node->where() << ": no menu or builtin named '" << target << "'";
@@ -912,7 +963,7 @@ namespace menus
 		}
 	}
 
-	bool GuiConfigMenu::open(Window* window, const std::string& menuId)
+	bool GuiConfigMenu::open(Window* window, const std::string& menuId, const MenuScope& scope)
 	{
 		if (menuId.empty())
 			return false;
@@ -921,20 +972,23 @@ namespace menus
 		if (node == nullptr)
 			return false;
 
-		open(window, node);
+		open(window, node, scope);
 		return true;
 	}
 
-	void GuiConfigMenu::open(Window* window, const NodePtr& menuNode, const std::map<std::string, CarriedValue>& carry, const std::string& focusId)
+	void GuiConfigMenu::open(Window* window, const NodePtr& menuNode, const MenuScope& scope)
 	{
-		window->pushGui(new GuiConfigMenu(window, menuNode, carry, focusId));
+		window->pushGui(new GuiConfigMenu(window, menuNode, scope));
 	}
 
-	GuiConfigMenu::GuiConfigMenu(Window* window, const NodePtr& menuNode, const std::map<std::string, CarriedValue>& carry, const std::string& focusId)
-		: GuiSettings(window, titleOf(menuNode)), mMenuNode(menuNode), mAlive(std::make_shared<bool>(true))
+	GuiConfigMenu::GuiConfigMenu(Window* window, const NodePtr& menuNode, const MenuScope& scope)
+		: GuiSettings(window, scope.title.empty() ? titleOf(menuNode) : scope.title), mMenuNode(menuNode), mScope(scope), mAlive(std::make_shared<bool>(true))
 	{
+		if (!scope.subtitle.empty())
+			setSubTitle(scope.subtitle);
+
 		setupBuilder();
-		mBuilder->build(menuNode, carry, focusId);
+		mBuilder->build(menuNode);
 	}
 
 	GuiConfigMenu::~GuiConfigMenu()
@@ -944,7 +998,7 @@ namespace menus
 
 	void GuiConfigMenu::setupBuilder()
 	{
-		mBuilder = std::unique_ptr<MenuBuilder>(new MenuBuilder(mWindow, &getMenu(), this));
+		mBuilder = std::unique_ptr<MenuBuilder>(new MenuBuilder(mWindow, &getMenu(), this, &mScope));
 
 		clearSaveFuncs();
 		addSaveFunc([this] { mBuilder->applyOnClose(); });

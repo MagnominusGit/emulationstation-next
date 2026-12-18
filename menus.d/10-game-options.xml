@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The per-system and per-game options ("ADVANCED SYSTEM OPTIONS" in a gamelist's options, a
+  game's options, and GAME SETTINGS > PER SYSTEM ADVANCED CONFIGURATION), with their SYSTEM
+  OPTIONS and LATENCY REDUCTION submenus.
+
+  These menus open in a scope: {config} in a key is the system's name (snes) or the game's
+  (snes["game.zip"]), and the menu takes the system's or game's name as its title. LATENCY
+  REDUCTION is also opened from GAME SETTINGS, where {config} is "global".
+  feature:NAME tests the features es_systems.cfg / es_features.cfg give the current emulator
+  and core, so the rows follow the emulator chosen at the top.
+
+  Not carried over from the C++ menu, because they do nothing on ROCKNIX:
+  VIDEO MODE (needs batocera-resolution; no ROCKNIX emulator has the videomode feature) and
+  EDIT / CREATE PADTOKEY PROFILE (needs evmapy).
+-->
+<menus>
+  <menu id="game-options" title="ADVANCED SYSTEM OPTIONS">
+    <builtin id="go_emulator" name="emulator"/>
+    <submenu id="go_system_options" menu="system-options" label="SYSTEM OPTIONS"/>
+    <submenu id="go_scaling" menu="scaling-sharpening" label="SCALING AND SHARPENING" if="env:DEVICE_SCANOUT_SCALING"/>
+    <list id="go_lowerdeck" label="lowerdeck" key="{config}.lowerdeck" if="env:DEVICE_HAS_DUAL_SCREEN~true">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="go_ratio" label="GAME ASPECT RATIO" description="Force the game to render in this aspect ratio." key="{config}.ratio" default="auto"
+          if="feature:ratio">
+      <option value="1/1" label="1/1"/>
+      <option value="16/10" label="16/10"/>
+      <option value="16/15" label="16/15"/>
+      <option value="16/9" label="16/9"/>
+      <option value="19/12" label="19/12"/>
+      <option value="19/14" label="19/14"/>
+      <option value="2/1" label="2/1"/>
+      <option value="21/9" label="21/9"/>
+      <option value="3/2" label="3/2"/>
+      <option value="3/4" label="3/4"/>
+      <option value="30/17" label="30/17"/>
+      <option value="32/9" label="32/9"/>
+      <option value="4/1" label="4/1"/>
+      <option value="4/3" label="4/3"/>
+      <option value="5/4" label="5/4"/>
+      <option value="6/5" label="6/5"/>
+      <option value="7/9" label="7/9"/>
+      <option value="8/3" label="8/3"/>
+      <option value="8/7" label="8/7"/>
+      <option value="9/16" label="9/16"/>
+      <option value="auto" label="AUTO"/>
+      <option value="config" label="Config"/>
+      <option value="core" label="Core provided"/>
+      <option value="custom" label="Custom"/>
+      <option value="full" label="Full"/>
+      <option value="squarepixel" label="Square pixel"/>
+    </list>
+    <list id="go_smooth" label="SMOOTH GAMES (BILINEAR FILTERING)" key="{config}.smooth" if="feature:smooth">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="go_rewind" label="REWIND" key="{config}.rewind" if="feature:rewind">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="go_autosave" label="AUTO SAVE/LOAD ON GAME LAUNCH" description="Load latest save state on game launch and save state when exiting game."
+          key="{config}.autosave" if="feature:autosave and not custom-feature:autosave">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="go_shaderset" label="SHADER SET" key="{config}.shaderset" default="auto" if="feature:shaders"
+          options="/usr/bin/getshaders | sed 's/,$//' | awk -v OFS='\t' '{ print $0, toupper($0) }'">
+      <option value="auto" label="AUTO"/>
+      <option value="none" label="NONE"/>
+    </list>
+    <!-- Follows the shaders feature, as in the C++ menu. -->
+    <list id="go_videofilter" label="VIDEO FILTER" key="{config}.videofilter" default="auto" if="feature:shaders"
+          options="/usr/bin/getfilters | sed 's/,$//' | awk -v OFS='\t' '{ print $0, toupper($0) }'">
+      <option value="auto" label="AUTO"/>
+      <option value="none" label="NONE"/>
+    </list>
+    <list id="go_integerscale" label="INTEGER SCALING (PIXEL PERFECT)" key="{config}.integerscale" if="feature:pixel_perfect">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <builtin id="go_decorations" name="decoration-set" if="feature:decoration"/>
+    <submenu id="go_latency" menu="latency-reduction" label="LATENCY REDUCTION" if="feature:latency_reduction"/>
+    <!-- Without es_features.cfg these four rows are limited to the systems they were written for. -->
+    <list id="go_colorization" label="COLORIZATION" key="{config}-renderer.colorization" default="auto"
+          if="feature:colorization and (builtin:features-loaded or system:gb or system:gbc or system:gb2players or system:gbc2players)">
+      <option value="auto" label="AUTO"/>
+      <option value="none" label="NONE"/>
+      <option value="GB - DMG"/>
+      <option value="GB - Light"/>
+      <option value="GB - Pocket"/>
+      <option value="GBC - Blue"/>
+      <option value="GBC - Brown"/>
+      <option value="GBC - Dark Blue"/>
+      <option value="GBC - Dark Brown"/>
+      <option value="GBC - Dark Green"/>
+      <option value="GBC - Grayscale"/>
+      <option value="GBC - Green"/>
+      <option value="GBC - Inverted"/>
+      <option value="GBC - Orange"/>
+      <option value="GBC - Pastel Mix"/>
+      <option value="GBC - Red"/>
+      <option value="GBC - Yellow"/>
+      <option value="SGB - 1A"/>
+      <option value="SGB - 1B"/>
+      <option value="SGB - 1C"/>
+      <option value="SGB - 1D"/>
+      <option value="SGB - 1E"/>
+      <option value="SGB - 1F"/>
+      <option value="SGB - 1G"/>
+      <option value="SGB - 1H"/>
+      <option value="SGB - 2A"/>
+      <option value="SGB - 2B"/>
+      <option value="SGB - 2C"/>
+      <option value="SGB - 2D"/>
+      <option value="SGB - 2E"/>
+      <option value="SGB - 2F"/>
+      <option value="SGB - 2G"/>
+      <option value="SGB - 2H"/>
+      <option value="SGB - 3A"/>
+      <option value="SGB - 3B"/>
+      <option value="SGB - 3C"/>
+      <option value="SGB - 3D"/>
+      <option value="SGB - 3E"/>
+      <option value="SGB - 3F"/>
+      <option value="SGB - 3G"/>
+      <option value="SGB - 3H"/>
+      <option value="SGB - 4A"/>
+      <option value="SGB - 4B"/>
+      <option value="SGB - 4C"/>
+      <option value="SGB - 4D"/>
+      <option value="SGB - 4E"/>
+      <option value="SGB - 4F"/>
+      <option value="SGB - 4G"/>
+      <option value="SGB - 4H"/>
+      <option value="Special 1"/>
+      <option value="Special 2"/>
+      <option value="Special 3"/>
+      <option value="TWB01 - 756 Production"/>
+      <option value="TWB02 - AKB48 Pink"/>
+      <option value="TWB03 - Angry Volcano"/>
+      <option value="TWB04 - Anime Expo"/>
+      <option value="TWB05 - Aqours Blue"/>
+      <option value="TWB06 - Aquatic Iro"/>
+      <option value="TWB07 - Bandai Namco"/>
+      <option value="TWB08 - Blossom Pink"/>
+      <option value="TWB09 - Bubbles Blue"/>
+      <option value="TWB10 - Builder Yellow"/>
+      <option value="TWB11 - Buttercup Green"/>
+      <option value="TWB12 - Camouflage"/>
+      <option value="TWB13 - Cardcaptor Pink"/>
+      <option value="TWB14 - Christmas"/>
+      <option value="TWB15 - Crunchyroll Orange"/>
+      <option value="TWB16 - Digivice"/>
+      <option value="TWB17 - Do The Dew"/>
+      <option value="TWB18 - Eevee Brown"/>
+      <option value="TWB19 - Fruity Orange"/>
+      <option value="TWB20 - Game.com"/>
+      <option value="TWB21 - Game Grump Orange"/>
+      <option value="TWB22 - GameKing"/>
+      <option value="TWB23 - Game Master"/>
+      <option value="TWB24 - Ghostly Aoi"/>
+      <option value="TWB25 - Golden Wild"/>
+      <option value="TWB26 - Green Banana"/>
+      <option value="TWB27 - Greenscale"/>
+      <option value="TWB28 - Halloween"/>
+      <option value="TWB29 - Hero Yellow"/>
+      <option value="TWB30 - Hokage Orange"/>
+      <option value="TWB31 - Labo Fawn"/>
+      <option value="TWB32 - Legendary Super Saiyan"/>
+      <option value="TWB33 - Lemon Lime Green"/>
+      <option value="TWB34 - Lime Midori"/>
+      <option value="TWB35 - Mania Plus Green"/>
+      <option value="TWB36 - Microvision"/>
+      <option value="TWB37 - Million Live Gold"/>
+      <option value="TWB38 - Miraitowa Blue"/>
+      <option value="TWB39 - NASCAR"/>
+      <option value="TWB40 - Neo Geo Pocket"/>
+      <option value="TWB41 - Neon Blue"/>
+      <option value="TWB42 - Neon Green"/>
+      <option value="TWB43 - Neon Pink"/>
+      <option value="TWB44 - Neon Red"/>
+      <option value="TWB45 - Neon Yellow"/>
+      <option value="TWB46 - Nick Orange"/>
+      <option value="TWB47 - Nijigasaki Orange"/>
+      <option value="TWB48 - Odyssey Gold"/>
+      <option value="TWB49 - Patrick Star Pink"/>
+      <option value="TWB50 - Pikachu Yellow"/>
+      <option value="TWB51 - Pocket Tales"/>
+      <option value="TWB52 - Pokemon mini"/>
+      <option value="TWB53 - Pretty Guardian Gold"/>
+      <option value="TWB54 - S.E.E.S. Blue"/>
+      <option value="TWB55 - Saint Snow Red"/>
+      <option value="TWB56 - Scooby-Doo Mystery"/>
+      <option value="TWB57 - Shiny Sky Blue"/>
+      <option value="TWB58 - Sidem Green"/>
+      <option value="TWB59 - Slime Blue"/>
+      <option value="TWB60 - Spongebob Yellow"/>
+      <option value="TWB61 - Stone Orange"/>
+      <option value="TWB62 - Straw Hat Red"/>
+      <option value="TWB63 - Superball Ivory"/>
+      <option value="TWB64 - Super Saiyan Blue"/>
+      <option value="TWB65 - Super Saiyan Rose"/>
+      <option value="TWB66 - Supervision"/>
+      <option value="TWB67 - Survey Corps Brown"/>
+      <option value="TWB68 - Tea Midori"/>
+      <option value="TWB69 - TI-83"/>
+      <option value="TWB70 - Tokyo Midtown"/>
+      <option value="TWB71 - Travel Wood"/>
+      <option value="TWB72 - Virtual Boy"/>
+      <option value="TWB73 - VMU"/>
+      <option value="TWB74 - Wisteria Murasaki"/>
+      <option value="TWB75 - WonderSwan"/>
+      <option value="TWB76 - Yellow Banana"/>
+    </list>
+    <list id="go_fullboot" label="FULL BOOT" key="{config}.fullboot" if="feature:fullboot and (builtin:features-loaded or system:ps2)">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="go_wiimotes" label="EMULATED WIIMOTES" key="{config}.emulatedwiimotes" if="feature:emulated_wiimotes and (builtin:features-loaded or system:wii)">
+      <option value="auto" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="go_screen_layout" label="CHANGE SCREEN LAYOUT" key="{config}.layout_option" if="feature:screen_layout and (builtin:features-loaded or system:3ds)">
+      <option value="auto" label="AUTO"/>
+      <option value="2" label="LARGE SCREEN"/>
+      <option value="3" label="SIDE BY SIDE"/>
+    </list>
+    <list id="go_internal_resolution" label="INTERNAL RESOLUTION" key="{config}.internalresolution" default="auto"
+          if="feature:internal_resolution and (builtin:features-loaded or system:psp or system:wii or system:gamecube)">
+      <option value="auto" label="AUTO"/>
+      <option value="0" label="1:1"/>
+      <option value="1" label="x1"/>
+      <option value="2" label="x2"/>
+      <option value="3" label="x3"/>
+      <option value="4" label="x4"/>
+      <option value="5" label="x5"/>
+      <option value="8" label="x8"/>
+      <option value="10" label="x10"/>
+    </list>
+    <builtin id="go_features" name="emulator-features"/>
+    <!-- Stored inverted: 0 lets the emulator configure controllers, 1 stops it. -->
+    <list id="go_autocontrollers" label="AUTOCONFIGURE CONTROLLERS" key="{config}.disableautocontrollers" if="feature:autocontrollers">
+      <option value="" label="AUTO"/>
+      <option value="0" label="ON"/>
+      <option value="1" label="OFF"/>
+    </list>
+    <builtin id="go_boot_game" name="launch-at-startup"/>
+  </menu>
+
+  <menu id="system-options" title="SYSTEM OPTIONS">
+    <list id="so_cores" label="CORES USED" key="{config}.cores"
+          if="env:HW_DEVICE=S922X or env:HW_DEVICE=RK3588 or env:HW_DEVICE=RK3399 or env:HW_DEVICE=RK3576 or env:HW_DEVICE=SM4450 or env:HW_DEVICE=SM6115 or env:HW_DEVICE=SM8250 or env:HW_DEVICE=SM8550 or env:HW_DEVICE=SM8650">
+      <option value="" label="DEFAULT"/>
+      <option value="all" label="ALL"/>
+      <option value="big" label="BIG"/>
+      <option value="little" label="LITTLE"/>
+    </list>
+    <list id="so_cooling" label="COOLING PROFILE" key="{config}.cooling.profile" default="default" if="env:DEVICE_HAS_FAN">
+      <option value="default" label="DEFAULT"/>
+      <option value="auto" label="AUTO"/>
+      <option value="quiet" label="QUIET"/>
+      <option value="moderate" label="MODERATE"/>
+      <option value="aggressive" label="AGGRESSIVE"/>
+      <option value="custom" label="CUSTOM"/>
+    </list>
+    <list id="so_cpu_governor" label="CPU SCALING GOVERNOR" key="{config}.cpugovernor" default="default" keep-current="true"
+          options="{ echo default; tr ' ' '\n' &lt; /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors; } | grep '[a-z]'"/>
+    <list id="so_gpu_governor" label="GPU SCALING GOVERNOR" key="{config}.gpuperf" default="default"
+          options="/usr/bin/sh -lc '. /etc/profile.d/099-freqfunctions; get_available_gpu_governors'"/>
+    <list id="so_mangohud" label="MANGOHUD OVERLAY" key="{config}.rocknix.mangohud.enabled" if="env:DEVICE_MANGOHUD_SUPPORT">
+      <option value="" label="DEFAULT"/>
+      <option value="1" label="ENABLED"/>
+      <option value="0" label="DISABLED"/>
+    </list>
+    <list id="so_hide_cursor" label="HIDE CURSOR" key="{config}.rocknix.sway.hide_cursor" if="env:UI_SERVICE~sway">
+      <option value="" label="DEFAULT"/>
+      <option value="1" label="ENABLED"/>
+      <option value="0" label="DISABLED"/>
+    </list>
+    <!-- Only with a choice to make: "default" and at least two modes. -->
+    <list id="so_display_mode" label="DISPLAY MODE" key="{config}.display_mode" default="default" keep-current="true" min-options="3"
+          options="/usr/bin/sh -lc output_modes | awk -F'px, ' 'NF &gt; 1 { sub(/ Hz.*/, &quot; Hz&quot;, $2); print $2 &quot;\t&quot; $2 }'">
+      <option value="default"/>
+    </list>
+  </menu>
+
+  <menu id="latency-reduction" title="LATENCY REDUCTION">
+    <list id="lr_runahead" label="RUN-AHEAD FRAMES" description="High numbers can result in visible jitter." key="{config}.runahead">
+      <option value="" label="AUTO"/>
+      <option value="0" label="NONE"/>
+      <option value="1"/>
+      <option value="2"/>
+      <option value="3"/>
+      <option value="4"/>
+      <option value="5"/>
+      <option value="6"/>
+    </list>
+    <list id="lr_second_instance" label="USE SECOND INSTANCE FOR RUN-AHEAD" description="Can prevent audio skips on button presses." key="{config}.secondinstance">
+      <option value="" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="lr_frame_delay" label="AUTO FRAME DELAY" title="AUTOMATIC FRAME DELAY"
+          description="Automatically decrease frame delay temporarily to prevent frame drops. Can introduce stuttering." key="{config}.video_frame_delay_auto">
+      <option value="" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+    <list id="lr_vrr" label="VARIABLE REFRESH RATE" title="VARIABLE REFRESH RATE (G-SYNC, FREESYNC)"
+          description="Don't deviate from core requested timing. G-Sync, FreeSync, HDMI 2.1 VRR." key="{config}.vrr_runloop_enable">
+      <option value="" label="AUTO"/>
+      <option value="1" label="ON"/>
+      <option value="0" label="OFF"/>
+    </list>
+  </menu>
+</menus>

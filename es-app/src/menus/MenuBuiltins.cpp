@@ -1,4 +1,5 @@
 #include "menus/MenuBuiltins.h"
+#include "menus/MenuScope.h"
 
 #include "ApiSystem.h"
 #include "AudioManager.h"
@@ -21,12 +22,13 @@ namespace menus
 {
 	void registerFrontendBuiltins(); // FrontendBuiltins.cpp
 	void registerSystemBuiltins();   // SystemBuiltins.cpp
+	void registerGamesBuiltins();    // GamesBuiltins.cpp
 
 	namespace
 	{
 		struct OpenerEntry
 		{
-			MenuBuiltins::Opener opener;
+			MenuBuiltins::ScopedOpener opener;
 			MenuBuiltins::LabelFunc label;
 			void* owner;
 		};
@@ -75,6 +77,7 @@ namespace menus
 			r.hooks["log-init"].hook = [](Window*) { Log::init(); };
 			registerFrontendBuiltins();
 			registerSystemBuiltins();
+			registerGamesBuiltins();
 
 			r.hooks["reset-file-cache"].hook = [](Window*) { Utils::FileSystem::FileSystemCache::reset(); };
 
@@ -132,6 +135,15 @@ namespace menus
 
 	void MenuBuiltins::registerOpener(const std::string& name, const Opener& opener, const LabelFunc& defaultLabel, void* owner)
 	{
+		ScopedOpener scoped = nullptr;
+		if (opener != nullptr)
+			scoped = [opener](Window* window, const MenuScope&) { opener(window); };
+
+		registry().openers[name] = { scoped, defaultLabel, owner };
+	}
+
+	void MenuBuiltins::registerScopedOpener(const std::string& name, const ScopedOpener& opener, const LabelFunc& defaultLabel, void* owner)
+	{
 		registry().openers[name] = { opener, defaultLabel, owner };
 	}
 
@@ -173,6 +185,11 @@ namespace menus
 
 	bool MenuBuiltins::open(const std::string& name, Window* window)
 	{
+		return open(name, window, MenuScope());
+	}
+
+	bool MenuBuiltins::open(const std::string& name, Window* window, const MenuScope& scope)
+	{
 		auto& r = registry();
 		auto it = r.openers.find(name);
 		if (it == r.openers.cend() || it->second.opener == nullptr)
@@ -180,7 +197,7 @@ namespace menus
 
 		// Copy: the opener may replace the registry entry (e.g. by creating a new GuiMenu).
 		auto opener = it->second.opener;
-		opener(window);
+		opener(window, scope);
 		return true;
 	}
 

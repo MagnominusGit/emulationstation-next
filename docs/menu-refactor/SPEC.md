@@ -90,7 +90,7 @@ Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu an
 | `default="x"` | Value when nothing is stored, `get` prints nothing and `default-get` (if any) prints nothing. |
 | `on="1" off="0"` | Switch encoding. Default is `1`/`0`. |
 | `min max step unit scale` | Slider. `scale="60"` displays minutes and stores seconds. |
-| `<option value="x" label="X"/>` | Static list options. |
+| `<option value="x" label="X" description="..."/>` | Static list options. `description` is shown under the option in the picker, as INCREMENTAL SAVESTATES does. |
 | `options="cmd"` | List options from a script (§5.5). Static `<option>`s are placed first, for entries like "NONE" or "DEFAULT". |
 | `title="X"` | List only: title of the picker that opens when the row is pressed. Defaults to the row's label. |
 | `min-options="2"` | List only: hide the row when there are fewer options than this, counted before `keep-current` adds the stored value. For example, DISPLAY MODE is pointless with a single mode. |
@@ -128,7 +128,11 @@ A small expression language with `&&`, `||`, `!` and parentheses. Because `&` ha
 | `setting:Name` / `setting:Name=v` | same, for `es_settings.cfg` |
 | `value:id` / `value:id=v` | an entry above this one in the same menu is on / currently has this value (used with `reload`) |
 | `cmd:command` | the command exits 0. Allowed but discouraged, because it runs every time the menu opens. |
-| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`, `dual-backlight` |
+| `builtin:name` | ES-internal predicate: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`, `dual-backlight`, `features-loaded`, `autocontrollers` |
+| `feature:name` | in a scoped menu (§5.6), the current emulator and core have this feature in `es_systems.cfg` / `es_features.cfg`: `ratio`, `smooth`, `rewind`, `shaders`, `pixel_perfect`, `decoration`, `latency_reduction`, `autosave` and so on. A name ES doesn't know is an error. |
+| `custom-feature:key` | in a scoped menu, `es_features.cfg` defines an option with this key for the current emulator and core |
+| `global-feature:key` | `es_features.cfg` has a global feature with this key. Rows of GAME SETTINGS step aside for it, as today. |
+| `system:name` | in a scoped menu, the system is `name` |
 | `true` / `false` | always / never, for switching an entry off while testing |
 
 Conditions are evaluated when a menu opens, which matches today's behaviour. `reload="true"` reopens the menu, so conditions update after a toggle.
@@ -144,6 +148,28 @@ A `<group>` (or `<menu>`) can have its own `apply`. It runs once, when the menu 
 - **Options output:** one option per line, `value<TAB>label`. The label is optional and defaults to the value. A line that has no tab is split at its first space, so `rocknix-keyboard list-layouts` and similar scripts work unchanged.
 - **`get` output:** the first line of stdout, trimmed.
 - **Exit code:** 0 means success.
+
+### 5.6 Scopes
+
+The per-system and per-game options are one menu, opened for a system or a game. C++ opens it with a scope: the gamelist's ADVANCED SYSTEM OPTIONS, a game's ADVANCED GAME OPTIONS and GAME SETTINGS > PER SYSTEM ADVANCED CONFIGURATION all open `game-options` this way.
+
+- `{config}` in a `key` is the scope's config name: the system (`snes`) or the game (`snes["game.zip"]`). `{system}`, `{emulator}` and `{core}` work the same way. These are pasted as they are, because keys are not shell commands. Outside a scope `{config}` is `global`, so a menu like LATENCY REDUCTION serves GAME SETTINGS and the per-system options with the same file.
+- The menu's title becomes the system's or game's name, and a game's menu shows its system as the subtitle.
+- `feature:`, `custom-feature:` and `system:` (§5.3) test the scope's system and its current emulator and core. A submenu opened from a scoped menu keeps the scope.
+- Rows that need the scope in C++, such as the emulator picker and the `es_features.cfg` rows, read it from their builtin context (§7).
+- The "DEFAULT" choice is a plain `<option value="">` or `value="auto"`: an empty or `auto` value is not written to `system.cfg`, so the launcher falls back to the global value, as today.
+
+```xml
+<menu id="game-options" title="ADVANCED SYSTEM OPTIONS">
+  <builtin name="emulator"/>
+  <list id="go_smooth" label="SMOOTH GAMES (BILINEAR FILTERING)" key="{config}.smooth" if="feature:smooth">
+    <option value="auto" label="AUTO"/>
+    <option value="1" label="ON"/>
+    <option value="0" label="OFF"/>
+  </list>
+  <builtin name="emulator-features"/>
+</menu>
+```
 
 ## 6. Examples: current rows rewritten
 
@@ -239,11 +265,12 @@ These are inserted with `<builtin name="..."/>`. A builtin can be one row, sever
 - **Network:** `wifi-networks` (scanning), `wifi-enable` (until `wifictl` handles the connect flow), `ip-address`, `local-play`.
 - **Tools** (Phase 1): `clean-gamelists`, `reset-gamelist-usage`, `reset-file-extensions`, `redetect-lang-region`, `find-netplay-achievements`, `clear-caches`, `boot-game` (stop launching the startup game), `public-web-access` (its description shows the address).
 - **System** (Phase 2): `language` (reloads the menus in the new language, or asks for a restart), `screen-brightness` (one live slider per backlight), `r36-button-led` (R36 Ultra colour table), `software-update` (START UPDATE, or APPLY UPDATE once one is downloaded), and the openers `themes-downloader`, `bezel-project` (both check the network first) and `scaling-sharpening`.
-- **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `game-settings`, `per-system-settings`, `emulator-core` (emulator → core dependency), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply), `format-drive`.
+- **Games** (Phase 3): `emulator` (emulator and core picker; a change is stored at once and rebuilds the menu, since later rows depend on it), `decoration-set` (a list with thumbnails), `emulator-features` and `global-features` (the rows `es_features.cfg` defines), `launch-at-startup` (stores the game and its launch command), `update-gamelists`, `moonlight`, and the openers `per-system-settings` and `scaling-sharpening`. `scaling-sharpening` follows the scope, so it serves the global and per-system menus.
+- **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply), `format-drive`.
 - **Audio:** `system-volume` (live mixer), `favorite-music` (the favourites-only switch), `favorite-songs` (song picker).
 - **Quit:** `restart-es`, `reboot`, `shutdown`, `fast-shutdown`, `suspend`. These use ES's own `quitES` path.
 - **Hooks** for `hook=`: `reload-views`, `set-swap-interval`, `log-init`, `reset-file-cache`, `background-music` (start or stop the frontend music), `music-playlist`, `navigation-sounds` (leave the INSTANT power saver mode), `power-saver` (apply POWER SAVING MODE; INSTANT also turns navigation sounds off), `reload-main-menu` (reopen the main menu, used after a language change). A builtin row can also ask for a hook to run when its menu closes. Later phases will add `reload-gamelists`.
-- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`, `dual-backlight` (the device reports a second backlight).
+- **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`, `dual-backlight` (the device reports a second backlight), `features-loaded` (an `es_features.cfg` was read), `autocontrollers` (some emulator can configure controllers itself).
 
 Phase 0 (§9) wraps the existing `open*` functions as builtins without rewriting them. The builtin list shrinks as more moves to config.
 
@@ -298,6 +325,17 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
     - The keyboard variant is kept when the new layout also has it. The C++ reset it to NONE.
   - Not carried over (§10, Q6): KODI SETTINGS, SCREEN READER, AUDIO OUTPUT / AUDIO PROFILE, OVERCLOCK, SERVICES, the RetroAchievements / Netplay / Missing BIOS rows and the GameForce rows; from Updates, CONTENT DOWNLOADER, START LOCAL MEDIA UPDATE and the torrent group.
 - **Phase 3, scoped menus.** The global, per-system and per-game option menus (`popSpecificConfigurationGui`, Latency Reduction, System Options) take a `{config}` key prefix and an inherited "DEFAULT" option. Converge with `es_features.cfg`, which already does this for emulator options.
+  - Status: GAME SETTINGS and the per-system and per-game options are config (`menus.d/10-games.xml`, `10-game-options.xml`), with the SYSTEM OPTIONS and LATENCY REDUCTION submenus. `openGamesSettings`, `popSpecificConfigurationGui`, `openLatencyReductionConfiguration`, `openSystemOptionsConfiguration` and `createRatioOptionList` are gone, and `GuiMenu.cpp` went from 4,717 to 3,524 lines. `popSystemConfigurationGui` and `popGameConfigurationGui` stay as two-line entry points that open `game-options` in a scope (§5.6), so the gamelist and game options callers are unchanged. SCALING AND SHARPENING moved to `GamesBuiltins.cpp` with the other game builtins (§7) and now follows the scope.
+  - The es_features.cfg rows are still drawn by the existing C++ (`emulator-features`, `global-features`): they already come from a file, so moving them into menus.d would only change the format. What converged is the gating: `feature:`, `custom-feature:` and `global-feature:` read the same data, so a row disappears when es_features.cfg takes it over, as before.
+  - The CORES USED `#if` became `env:HW_DEVICE=...`, so these menus no longer need a per-device ES build either.
+  - Testing: desktop builds against the Phase 2 build, with a test `es_systems.cfg` (a system with two emulators and three cores, one with a single emulator, games) and a small `es_features.cfg` (a global feature, per-core features, a custom option that hides a built-in row). These are all pixel-identical: GAME SETTINGS with and without es_features.cfg and with the RetroAchievements and BIOS rows showing; its AI GAME TRANSLATION and LATENCY REDUCTION submenus; the per-system menu with and without es_features.cfg, opened from GAME SETTINGS and from a gamelist's options; switching emulator and core (the menu rebuilds with the right rows); SYSTEM OPTIONS against an SM8250 reference with every flag on; SCALING AND SHARPENING from System Settings and from a system; and the per-game menu from a game's options. Edits in each of them leave identical `system.cfg` files, including the per-game keys and LAUNCH THIS GAME AT STARTUP, apart from the DISPLAY MODE fix below. Not yet tried on a device.
+  - Deliberate differences:
+    - Rows are stored only when changed. The C++ stored every row on every close; since empty, `auto` and `default` values are not written to `system.cfg`, the file ends up the same.
+    - Changing the emulator keeps the other rows' unsaved changes. The C++ reopened the menu and dropped them.
+    - PER SYSTEM ADVANCED CONFIGURATION no longer saves GAME SETTINGS before it opens. Changes are saved when GAME SETTINGS closes, as everywhere else.
+    - DISPLAY MODE (SYSTEM OPTIONS) stores the first mode as `60.000000 Hz`, like the others. When nothing was stored, the C++ kept the first mode's raw `output_modes` line, which `set_refresh_rate` in runemu.sh can't use.
+    - CORES USED, MANGOHUD OVERLAY and HIDE CURSOR translate their "DEFAULT", and HIDE CURSOR's picker title no longer reads HIDE_CURSOR.
+  - Not carried over (§10, Q6): VIDEO MODE in GAME SETTINGS and in the per-system options (needs `rocknix-resolution` / `batocera-resolution`, and no ROCKNIX emulator has the `videomode` feature), and EDIT / CREATE PADTOKEY PROFILE (needs `evmapy`).
 - **Phase 4, cleanup.** Remove dead code (§10.1) and the remaining `#if defined(ROCKNIX)` / `!defined(ROCKNIX)` branches.
 
 Translation: labels and descriptions go through gettext with the same strings as today, so the existing `.po` files keep working. An extraction step (`xgettext` ITS rules or a small script) adds strings from the XML to `es-app.pot`.
@@ -344,11 +382,12 @@ Also unreachable:
 - `setrootpass <password>` runs unquoted on every menu close, even unchanged (`GuiMenu.cpp:3200`). Fixed in Phase 2.
 - The CPU and GPU governor commands run on every close of System Settings, even unchanged. Fixed in Phase 2.
 - MERGED STORAGE PRIMARY CARD never saves its value to disk, and restarts `rocknix-automount` with the value as an extra argument. AUTOMOUNT, MERGED STORAGE and COOLING PROFILE restart their service before the setting is saved, so the service reads the old value. Fixed in Phase 2 with `save-first`.
-- VIDEO FILTER is gated on the *shaders* script and on `hasGlobalFeature("shaderset")`, not on videofilters (`:4163`).
+- VIDEO FILTER is gated on the *shaders* script and on `hasGlobalFeature("shaderset")`, not on videofilters (`:4163`). Kept as it is in Phase 3, since changing which systems show the row is a behaviour change to agree on first.
 - The resolution capability checks `rocknix-resolution`, but the options come from `batocera-resolution` (`ApiSystem.cpp:685`, `:2189`).
 - AUDIO OUTPUT labels join tokens without a space.
 - DECORATION SET compares against translated "AUTO"/"NONE" strings.
-- The `_("HIDE_CURSOR")` label has an underscore (`:3401`).
-- CORES USED's "DEFAULT" isn't translated.
+- The `_("HIDE_CURSOR")` label has an underscore (`:3401`). Fixed in Phase 3.
+- CORES USED's "DEFAULT" isn't translated, nor MANGOHUD OVERLAY's and HIDE CURSOR's. Fixed in Phase 3.
+- The per-system DISPLAY MODE stores the first mode's raw `output_modes` line when nothing was stored yet. Fixed in Phase 3.
 - Tailscale and ZeroTier store the result of a status check, not the switch position. The switch can show "on" while `0` is stored.
 - BATTERY WARNING THRESHOLD writes its default to `SystemConf` every time the menu is built.

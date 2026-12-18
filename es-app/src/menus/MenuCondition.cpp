@@ -1,6 +1,7 @@
 #include "menus/MenuCondition.h"
 
 #include "menus/MenuBuiltins.h"
+#include "menus/MenuScope.h"
 #include "menus/MenuCommand.h"
 #include "Log.h"
 #include "Settings.h"
@@ -131,6 +132,9 @@ namespace menus
 
 				if (mKind == "cmd")
 					return runCommand(mArg).ok();
+
+				if (mKind == "feature" || mKind == "custom-feature" || mKind == "global-feature" || mKind == "system")
+					return ctx.scopeTest && ctx.scopeTest(mKind, mArg);
 
 				if (mKind == "builtin")
 				{
@@ -363,7 +367,7 @@ namespace menus
 				std::string kind = test.substr(0, colon);
 				std::string arg = trim(test.substr(colon + 1));
 
-				static const std::vector<std::string> kinds = { "env", "exists", "conf", "setting", "value", "cmd", "builtin" };
+				static const std::vector<std::string> kinds = { "env", "exists", "conf", "setting", "value", "cmd", "builtin", "feature", "custom-feature", "global-feature", "system" };
 				if (std::find(kinds.cbegin(), kinds.cend(), kind) == kinds.cend())
 				{
 					error = "unknown test '" + kind + ":'";
@@ -373,6 +377,12 @@ namespace menus
 				if (arg.empty())
 				{
 					error = "'" + kind + ":' needs an argument";
+					return nullptr;
+				}
+
+				if (kind == "feature" && !MenuScope::isFeatureName(arg))
+				{
+					error = "unknown feature '" + arg + "'";
 					return nullptr;
 				}
 

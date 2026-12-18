@@ -74,6 +74,7 @@ set(ES_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuCommand.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuCondition.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuConfig.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuScope.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiScraperStart.h		
 	${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiHashStart.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiGamelistFilter.h
@@ -187,11 +188,13 @@ set(ES_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiSettings.cpp    
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/FrontendBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/SystemBuiltins.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/GamesBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/GuiConfigMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuCommand.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuCondition.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuConfig.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuScope.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiScraperStart.cpp		
 	${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiHashStart.cpp	
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiGamelistFilter.cpp

@@ -4,6 +4,7 @@
 
 #include "guis/GuiSettings.h"
 #include "menus/MenuConfig.h"
+#include "menus/MenuScope.h"
 
 #include <map>
 #include <memory>
@@ -28,7 +29,8 @@ namespace menus
 	class MenuBuilder
 	{
 	public:
-		MenuBuilder(Window* window, MenuComponent* menu, GuiSettings* settings);
+		// `scope` must outlive the builder; nullptr means the global scope.
+		MenuBuilder(Window* window, MenuComponent* menu, GuiSettings* settings, const MenuScope* scope = nullptr);
 		~MenuBuilder();
 
 		void build(const NodePtr& menuNode, const std::map<std::string, CarriedValue>& carry = {}, const std::string& focusId = "");
@@ -63,6 +65,7 @@ namespace menus
 		bool isImmediate(const Entry* entry) const;
 		std::string loadValue(const NodePtr& node, Entry* self);
 		bool lookup(const std::string& name, Entry* self, std::string& value);
+		std::string keyOf(const NodePtr& node) const; // the key with {config} etc. filled in
 
 		void onEntryChanged(Entry* entry);
 		void requestReload(Entry* entry);
@@ -78,6 +81,7 @@ namespace menus
 		Window* mWindow;
 		MenuComponent* mMenu;
 		GuiSettings* mSettings;
+		MenuScope mScope;
 		NodePtr mMenuNode;
 
 		std::vector<std::unique_ptr<Entry>> mEntries;
@@ -101,10 +105,10 @@ namespace menus
 	{
 	public:
 		// Opens the config menu with this id. Returns false if there is none.
-		static bool open(Window* window, const std::string& menuId);
-		static void open(Window* window, const NodePtr& menuNode, const std::map<std::string, CarriedValue>& carry = {}, const std::string& focusId = "");
+		static bool open(Window* window, const std::string& menuId, const MenuScope& scope = MenuScope());
+		static void open(Window* window, const NodePtr& menuNode, const MenuScope& scope = MenuScope());
 
-		GuiConfigMenu(Window* window, const NodePtr& menuNode, const std::map<std::string, CarriedValue>& carry, const std::string& focusId);
+		GuiConfigMenu(Window* window, const NodePtr& menuNode, const MenuScope& scope);
 		~GuiConfigMenu();
 
 	private:
@@ -112,6 +116,7 @@ namespace menus
 		void setupBuilder();
 
 		NodePtr mMenuNode;
+		MenuScope mScope;
 		std::unique_ptr<MenuBuilder> mBuilder;
 		std::shared_ptr<bool> mAlive;
 	};

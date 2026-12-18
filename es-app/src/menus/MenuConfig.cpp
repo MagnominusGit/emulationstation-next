@@ -28,7 +28,7 @@ namespace menus
 
 			if (type == "menu") { add({ "id", "title" }); add(APPLY_ATTRS); return attrs; }
 			if (type == "remove") { add({ "id" }); return attrs; }
-			if (type == "option") { add({ "value", "label" }); return attrs; }
+			if (type == "option") { add({ "value", "label", "description" }); return attrs; }
 
 			add(COMMON_ATTRS);
 

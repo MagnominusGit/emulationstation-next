@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Main menu > GAME SETTINGS: tools, accounts and the global defaults (keys global.*) that the
+  per-system and per-game options (10-game-options.xml) override.
+
+  Rows of the DEFAULT GLOBAL SETTINGS group disappear when es_features.cfg defines a global
+  feature with the same key (global-feature:...), which then provides the row instead.
+
+  Not carried over from the C++ menu, because they do nothing on ROCKNIX:
+  VIDEO MODE (needs rocknix-resolution / batocera-resolution).
+-->
+<menus>
+  <menu id="game-settings" title="GAME SETTINGS">
+    <group id="gs_tools" label="TOOLS">
+      <builtin id="gs_update_gamelists" name="update-gamelists"/>
+      <builtin id="gs_moonlight" name="moonlight"/>
+      <submenu id="gs_retroachievements" menu="retroachievements" label="RETROACHIEVEMENTS"
+               if="conf:global.retroachievements and not setting:RetroachievementsMenuitem and not conf:global.retroachievements.username="/>
+    </group>
+
+    <group id="gs_accounts" label="ACCOUNTS">
+      <submenu id="gs_ra_settings" menu="retroachievements-settings" label="RETROACHIEVEMENTS SETTINGS" if="builtin:retroachievements"/>
+      <submenu id="gs_netplay" menu="netplay-settings" label="NETPLAY SETTINGS" icon="iconNetplay" if="builtin:netplay and exists:/usr/bin/7zr"/>
+    </group>
+
+    <group id="gs_bios" label="BIOS SETTINGS" if="exists:/usr/bin/rocknix-systems">
+      <submenu id="gs_missing_bios" menu="missing-bios" label="MISSING BIOS CHECK"/>
+      <switch id="gs_check_bios" label="CHECK BIOS FILES BEFORE RUNNING A GAME" key="CheckBiosesAtLaunch" store="es"/>
+    </group>
+
+    <group id="gs_savestates" label="SAVESTATES">
+      <switch id="gs_autosave" label="AUTO SAVE/LOAD" description="Load latest savestate on game launch and savestate when exiting game."
+              key="global.autosave" on="1" off=""/>
+      <!-- "" must not become 1: 1 means YES, and AUTO too. -->
+      <list id="gs_incremental_savestates" label="INCREMENTAL SAVESTATES" key="global.incrementalsavestates">
+        <option value="" label="INCREMENT PER SAVE" description="Never overwrite old savestates, always make new ones."/>
+        <option value="0" label="INCREMENT SLOT" description="Increment slot on a new game."/>
+        <option value="2" label="DO NOT INCREMENT" description="Use current slot on a new game."/>
+      </list>
+      <list id="gs_savestate_manager" label="SHOW SAVESTATE MANAGER" description="Display savestate manager before launching a game." key="global.savestates">
+        <option value="auto" label="NO"/>
+        <option value="1" label="ALWAYS"/>
+        <option value="2" label="IF NOT EMPTY"/>
+      </list>
+    </group>
+
+    <group id="gs_defaults" label="DEFAULT GLOBAL SETTINGS">
+      <list id="gs_lowerdeck" label="lowerdeck" key="global.lowerdeck" if="env:DEVICE_HAS_DUAL_SCREEN~true">
+        <option value="auto" label="AUTO"/>
+        <option value="1" label="ON"/>
+        <option value="0" label="OFF"/>
+      </list>
+      <list id="gs_ratio" label="GAME ASPECT RATIO" description="Force the game to render in this aspect ratio." key="global.ratio" default="auto"
+            if="not global-feature:ratio">
+        <option value="1/1" label="1/1"/>
+        <option value="16/10" label="16/10"/>
+        <option value="16/15" label="16/15"/>
+        <option value="16/9" label="16/9"/>
+        <option value="19/12" label="19/12"/>
+        <option value="19/14" label="19/14"/>
+        <option value="2/1" label="2/1"/>
+        <option value="21/9" label="21/9"/>
+        <option value="3/2" label="3/2"/>
+        <option value="3/4" label="3/4"/>
+        <option value="30/17" label="30/17"/>
+        <option value="32/9" label="32/9"/>
+        <option value="4/1" label="4/1"/>
+        <option value="4/3" label="4/3"/>
+        <option value="5/4" label="5/4"/>
+        <option value="6/5" label="6/5"/>
+        <option value="7/9" label="7/9"/>
+        <option value="8/3" label="8/3"/>
+        <option value="8/7" label="8/7"/>
+        <option value="9/16" label="9/16"/>
+        <option value="auto" label="AUTO"/>
+        <option value="config" label="Config"/>
+        <option value="core" label="Core provided"/>
+        <option value="custom" label="Custom"/>
+        <option value="full" label="Full"/>
+        <option value="squarepixel" label="Square pixel"/>
+      </list>
+      <list id="gs_smooth" label="SMOOTH GAMES (BILINEAR FILTERING)" key="global.smooth" if="not global-feature:smooth">
+        <option value="auto" label="AUTO"/>
+        <option value="1" label="ON"/>
+        <option value="0" label="OFF"/>
+      </list>
+      <list id="gs_rewind" label="REWIND" description="Store past states to rewind to in realtime, if the core supports it." key="global.rewind"
+            if="not global-feature:rewind">
+        <option value="auto" label="AUTO"/>
+        <option value="1" label="ON"/>
+        <option value="0" label="OFF"/>
+      </list>
+      <list id="gs_integerscale" label="INTEGER SCALING (PIXEL PERFECT)" key="global.integerscale" if="not global-feature:integerscale">
+        <option value="auto" label="AUTO"/>
+        <option value="1" label="ON"/>
+        <option value="0" label="OFF"/>
+      </list>
+      <list id="gs_shaderset" label="SHADER SET" key="global.shaderset" default="auto" if="not global-feature:shaderset"
+            options="/usr/bin/getshaders | sed 's/,$//' | awk -v OFS='\t' '{ print $0, toupper($0) }'">
+        <option value="auto" label="AUTO"/>
+        <option value="none" label="NONE"/>
+      </list>
+      <!-- Hidden by the shaderset global feature, as in the C++ menu. -->
+      <list id="gs_videofilter" label="VIDEO FILTER" key="global.videofilters" default="auto" if="not global-feature:shaderset"
+            options="/usr/bin/getfilters | sed 's/,$//' | awk -v OFS='\t' '{ print $0, toupper($0) }'">
+        <option value="auto" label="AUTO"/>
+        <option value="none" label="NONE"/>
+      </list>
+      <builtin id="gs_decorations" name="decoration-set" if="not global-feature:bezel"/>
+      <submenu id="gs_latency" menu="latency-reduction" label="LATENCY REDUCTION" if="not global-feature:runahead"/>
+      <submenu id="gs_ai" label="AI GAME TRANSLATION" if="not global-feature:ai_service_enabled">
+        <switch id="gs_ai_enabled" label="ENABLE AI TRANSLATION SERVICE" key="global.ai_service_enabled" on="1" off="0"/>
+        <!-- Each language in its own language, so not translated. -->
+        <list id="gs_ai_lang" label="TARGET LANGUAGE" key="global.ai_target_lang" default="En">
+          <option value="En" label="ENGLISH"/>
+          <option value="Fr" label="FRANÇAIS"/>
+          <option value="Pt" label="PORTUGUÊS"/>
+          <option value="De" label="DEUTSCH"/>
+          <option value="El" label="ΕΛΛΗΝΙΚΆ"/>
+          <option value="Es" label="ESPAÑOL"/>
+          <option value="Cs" label="ČEŠTINA"/>
+          <option value="Da" label="DANSK"/>
+          <option value="Hr" label="HRVATSKI"/>
+          <option value="Hu" label="MAGYAR"/>
+          <option value="It" label="ITALIANO"/>
+          <option value="Ja" label="日本語"/>
+          <option value="Ko" label="한국어"/>
+          <option value="Nl" label="NEDERLANDS"/>
+          <option value="Nn" label="NORSK"/>
+          <option value="Pl" label="POLSKI"/>
+          <option value="Ro" label="ROMÂNĂ"/>
+          <option value="Ru" label="РУССКИЙ"/>
+          <option value="Sv" label="SVENSKA"/>
+          <option value="Tr" label="TÜRKÇE"/>
+          <option value="Zh" label="简体中文"/>
+        </list>
+        <text id="gs_ai_url" label="AI TRANSLATION SERVICE URL" key="global.ai_service_url"/>
+        <switch id="gs_ai_pause" label="PAUSE ON TRANSLATED SCREEN" key="global.ai_service_pause" on="1" off="0"/>
+      </submenu>
+      <builtin id="gs_global_features" name="global-features"/>
+      <!-- Stored inverted: "" lets emulators configure controllers, 1 stops them. -->
+      <switch id="gs_autocontrollers" label="AUTOCONFIGURE CONTROLLERS" key="global.disableautocontrollers" on="" off="1"
+              if="not global-feature:disableautocontrollers and builtin:autocontrollers"/>
+    </group>
+
+    <group id="gs_systems" label="SYSTEM SETTINGS">
+      <submenu id="gs_per_system" menu="per-system-settings" label="PER SYSTEM ADVANCED CONFIGURATION"/>
+    </group>
+  </menu>
+</menus>
