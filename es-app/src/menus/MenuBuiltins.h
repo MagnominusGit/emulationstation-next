@@ -25,6 +25,8 @@ namespace menus
 		MenuComponent* menu;
 		const Node* node;                                               // the <builtin> element, for label/icon overrides
 		std::function<void(const std::function<void()>&)> addSaveFunc; // nullptr in the main menu
+		std::function<void()> close;                                    // saves and closes the menu; nullptr in the main menu
+		std::function<void()> requestRebootNotice;                      // "REBOOT REQUIRED" once when the menu closes
 	};
 
 	class MenuBuiltins

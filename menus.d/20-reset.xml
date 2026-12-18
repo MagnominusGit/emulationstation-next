@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  System Settings > SYSTEM MANAGEMENT AND RESET.
+  Every action confirms first. /usr/bin/run stops the UI, runs the command and starts the UI again.
+-->
+<menus>
+  <menu id="reset" title="SYSTEM MANAGEMENT AND RESET">
+    <group id="reset_data" label="DATA MANAGEMENT">
+      <action id="reset_backup" label="BACKUP CONFIGURATIONS"
+              confirm="WARNING THIS WILL RESTART EMULATIONSTATION!&#10;&#10;AFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/ROCKNIX_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!&#10;&#10;BACKUP CURRENT CONFIG AND RESTART?"
+              run="/usr/bin/run '/usr/bin/backuptool backup'"/>
+      <action id="reset_restore" label="RESTORE FROM BACKUP"
+              confirm="WARNING THIS WILL REBOOT YOUR DEVICE!&#10;&#10;YOUR EXISTING CONFIGURATION WILL BE OVERWRITTEN!&#10;&#10;RESTORE FROM BACKUP AND RESTART?"
+              run="/usr/bin/run '/usr/bin/backuptool restore'"/>
+      <builtin id="reset_clean_gamelists" name="clean-gamelists" label="CLEAN GAMELISTS &amp; REMOVE UNUSED MEDIA"/>
+    </group>
+
+    <group id="reset_emulators" label="EMULATOR MANAGEMENT">
+      <action id="reset_retroarch" label="RESET RETROARCH CONFIG TO DEFAULT"
+              confirm="WARNING: RETROARCH CONFIG WILL RESET TO DEFAULT&#10;&#10;PER-CORE CONFIGURATIONS WILL NOT BE AFFECTED AND NO BACKUP WILL BE CREATED!&#10;&#10;RESET RETROARCH CONFIG TO DEFAULT?"
+              run="/usr/bin/run '/usr/bin/factoryreset retroarch'"/>
+      <action id="reset_overlays" label="RESET OVERLAYS (CORES, CHEATS, JOYPADS, ETC)"
+              confirm="WARNING: ALL CUSTOM RETROARCH OVERLAYS WILL BE REMOVED&#10;&#10;CUSTOM CORES, JOYSTICKS, CHEATS, ETC. NO BACKUP WILL BE CREATED!&#10;&#10;RESET RETROARCH OVERLAYS TO DEFAULT?"
+              run="/usr/bin/run '/usr/bin/factoryreset overlays'"/>
+      <action id="reset_retroarch_full" label="FULLY RESET RETROARCH"
+              confirm="WARNING: RETROARCH AND ALL USER SAVED CONFIGURATIONS WILL RESET TO DEFAULT&#10;&#10;PER-CORE CONFIGURATIONS WILL BE REMOVED AND NO BACKUP WILL BE CREATED!&#10;&#10;RESET RETROARCH?"
+              run="/usr/bin/run '/usr/bin/factoryreset retroarch-full &amp;&amp; /usr/bin/factoryreset overlays'"/>
+      <action id="reset_mednafen" label="RESET MEDNAFEN CONFIG TO DEFAULT"
+              confirm="WARNING: MEDNAFEN CONFIG WILL RESET TO DEFAULT&#10;&#10;NO BACKUP WILL BE CREATED!&#10;&#10;RESET MEDNAFEN CONFIG TO DEFAULT?"
+              run="/usr/bin/run '/usr/bin/factoryreset mednafen'"/>
+      <action id="reset_standalone" label="RESET STANDALONE EMULATOR CONFIGS TO DEFAULT"
+              confirm="WARNING: STANDALONE EMULATOR CONFIGS WILL RESET TO DEFAULT&#10;&#10;NO BACKUP WILL BE CREATED!&#10;&#10;RESET STANDALONE EMULATOR CONFIGS TO DEFAULT?"
+              run="/usr/bin/run '/usr/bin/factoryreset standalone'"/>
+      <!-- The doubled RESET is in the translated text too, so it stays until the translations change. -->
+      <action id="reset_portmaster" label="FULLY RESET PORTMASTER"
+              confirm="WARNING: PORTMASTER WILL RESET TO DEFAULT&#10;&#10;NO BACKUP WILL BE CREATED!&#10;&#10;RESET RESET PORTMASTER TO DEFAULT?"
+              run="/usr/bin/run '/usr/bin/factoryreset portmaster'"/>
+    </group>
+
+    <group id="reset_system" label="SYSTEM MANAGEMENT">
+      <action id="reset_audio" label="AUDIO RESET"
+              confirm="WARNING: AUDIO SETTINGS WILL BE RESET TO DEFAULTS AND THE SYSTEM WILL REBOOT!&#10;&#10;RESET AUDIO AND RESTART?"
+              run="/usr/bin/run '/usr/bin/factoryreset audio'"/>
+      <action id="reset_fuel_gauge" label="RESET BATTERY FUEL GAUGE" if="env:DEVICE_RK817_FUEL_GAUGE"
+              confirm="WARNING: THE PMIC FUEL GAUGE WILL BE RESET AND THE SYSTEM WILL POWER OFF!&#10;&#10;LEAVE THE CHARGER UNPLUGGED AND POWER THE DEVICE BACK ON AFTER A FEW SECONDS. THE BATTERY LEVEL IS RE-ESTIMATED FROM THE RESTING BATTERY VOLTAGE AND BECOMES ACCURATE AGAIN AFTER A FULL CHARGE.&#10;&#10;RESET FUEL GAUGE AND POWER OFF?"
+              run="/usr/bin/run '/usr/bin/factoryreset rk817-fuelgauge'"/>
+      <action id="reset_panel_calibration" label="CALIBRATE DISPLAY REFRESH RATE" if="env:DEVICE_PANEL_CALIBRATION"
+              confirm="THE DISPLAY WILL SWITCH BETWEEN 120 HZ AND 60 HZ WHILE ITS REFRESH RATE IS MEASURED. THIS TAKES ABOUT A MINUTE.&#10;&#10;CALIBRATE THE DISPLAY?"
+              run="/usr/bin/run '/usr/bin/rocknix-panel-calibration'"/>
+      <!-- Was #if BATTERYPLUS: the batteryplus package is only on devices that use it. -->
+      <action id="reset_batteryplus" label="RESET BATTERYPLUS CALIBRATION" if="exists:/usr/bin/batteryplus"
+              confirm="ARE YOU SURE?"
+              run="/usr/bin/run '/usr/bin/factoryreset batteryplus'"/>
+      <action id="reset_factory" label="FACTORY RESET"
+              confirm="WARNING: YOUR DATA AND ALL OTHER CONFIGURATIONS WILL BE RESET TO DEFAULTS!&#10;&#10;IF YOU WANT TO KEEP YOUR SETTINGS MAKE A BACKUP AND SAVE IT ON AN EXTERNAL DRIVE BEFORE RUNING THIS OPTION!&#10;&#10;EJECT YOUR GAME CARD BEFORE PROCEEDING!&#10;&#10;RESET SYSTEM AND RESTART?"
+              run="/usr/bin/run '/usr/bin/factoryreset ALL'"/>
+    </group>
+  </menu>
+</menus>

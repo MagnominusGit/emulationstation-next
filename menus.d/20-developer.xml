@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  System Settings > FRONTEND DEVELOPER OPTIONS.
+  Not carried over from the C++ menu, because they do nothing on ROCKNIX:
+  OVERSCAN (edits an RPi config.txt), ENABLE PS3 CONTROLLER SUPPORT (nothing reads the key),
+  CREATE A SUPPORT FILE and FORMAT A DISK (need batocera-support / batocera-format),
+  HIDE EMULATIONSTATION WHEN RUNNING A GAME (only compiled with X86/X86_64, which no build defines).
+-->
+<menus>
+  <menu id="developer" title="FRONTEND DEVELOPER OPTIONS">
+    <group id="dev_video" label="VIDEO OPTIONS">
+      <slider id="dev_max_vram" label="VRAM LIMIT" key="MaxVRAM" store="es" min="40" max="1000" step="10" unit="Mb"/>
+      <switch id="dev_framerate" label="SHOW FRAMERATE" description="Also turns on the emulator's native FPS counter, if available."
+              key="DrawFramerate" store="es"/>
+      <switch id="dev_vsync" label="VSYNC" key="VSync" store="es" hook="set-swap-interval"/>
+      <list id="dev_msaa" label="ANTI-ALIASING (MSAA)" key="AntiAliasing" store="es" reboot="notice">
+        <option value="0" label="DISABLED"/>
+        <option value="2" label="2X"/>
+        <option value="4" label="4X"/>
+      </list>
+      <list id="dev_fps_limit" label="FPS LIMIT" key="FpsLimit" store="es">
+        <option value="0" label="NO"/>
+        <option value="25"/>
+        <option value="30"/>
+        <option value="50"/>
+        <option value="60"/>
+        <option value="75"/>
+        <option value="90"/>
+        <option value="100"/>
+        <option value="120"/>
+        <option value="144"/>
+      </list>
+    </group>
+
+    <group id="dev_tools" label="TOOLS">
+      <builtin id="dev_boot_game" name="boot-game" if="!conf:global.bootgame.path="/>
+      <builtin id="dev_public_web_access" name="public-web-access"/>
+      <!-- "default" is stored as an empty value. -->
+      <list id="dev_log_level" label="LOG LEVEL" key="LogLevel" store="es" hook="log-init">
+        <option value="" label="default"/>
+        <option value="disabled" label="disabled"/>
+        <option value="warning" label="warning"/>
+        <option value="error" label="error"/>
+        <option value="debug" label="debug"/>
+      </list>
+      <builtin id="dev_clean_gamelists" name="clean-gamelists" description="Remove unused entries, and clean references to missing medias."/>
+      <builtin id="dev_reset_usage" name="reset-gamelist-usage" description="Reset values of GameTime, PlayCount and LastPlayed metadata."/>
+      <builtin id="dev_reset_extensions" name="reset-file-extensions" description="Reset customized file extensions filters to default."/>
+      <builtin id="dev_redetect_region" name="redetect-lang-region"/>
+      <builtin id="dev_find_netplay" name="find-netplay-achievements"/>
+      <builtin id="dev_clear_caches" name="clear-caches"/>
+    </group>
+
+    <group id="dev_display" label="DISPLAY SETTINGS">
+      <list id="dev_menu_font_scale" label="MENU FONT SCALE" key="MenuFontScale" store="es" reboot="notice">
+        <option value="" label="AUTO"/>
+        <option value="1.0" label="100%"/>
+        <option value="1.1" label="110%"/>
+        <option value="1.25" label="125%"/>
+        <option value="1.31" label="133%"/>
+        <option value="1.5" label="150%"/>
+        <option value="1.75" label="175%"/>
+        <option value="2" label="200%"/>
+        <option value="0.75" label="75%"/>
+        <option value="0.5" label="50%"/>
+      </list>
+      <list id="dev_font_scale" label="THEME FONT SCALE" key="FontScale" store="es" reboot="notice">
+        <option value="" label="AUTO"/>
+        <option value="1.0" label="100%"/>
+        <option value="1.1" label="110%"/>
+        <option value="1.25" label="125%"/>
+        <option value="1.31" label="133%"/>
+        <option value="1.5" label="150%"/>
+        <option value="1.75" label="175%"/>
+        <option value="2" label="200%"/>
+        <option value="0.75" label="75%"/>
+        <option value="0.5" label="50%"/>
+      </list>
+      <list id="dev_full_screen_menus" label="FULL SCREEN MENUS" key="FullScreenMenu" store="es" reboot="notice">
+        <option value="" label="AUTO"/>
+        <option value="true" label="YES"/>
+        <option value="false" label="NO"/>
+      </list>
+      <list id="dev_small_screen" label="FORCE SMALL SCREEN THEMING" key="ForceSmallScreen" store="es" reboot="notice">
+        <option value="" label="AUTO"/>
+        <option value="true" label="YES"/>
+        <option value="false" label="NO"/>
+      </list>
+    </group>
+
+    <group id="dev_data" label="DATA MANAGEMENT">
+      <switch id="dev_multidisk" label="IGNORE MULTI-FILE DISK CONTENT (CUE/GDI/CCD/M3U)" key="RemoveMultiDiskContent" store="es"/>
+      <!-- Stored inverted: the setting is ForceDisableFilters. -->
+      <switch id="dev_filters" label="ENABLE GAME FILTERING" description="Whether to show or hide game filtering related settings in the view options."
+              key="ForceDisableFilters" store="es" on="0" off="1"/>
+      <switch id="dev_save_gamelists" label="SAVE METADATA ON EXIT" key="SaveGamelistsOnExit" store="es"/>
+      <switch id="dev_parse_gamelists" label="PARSE GAMELISTS ONLY" description="Debug tool: Don't check if the ROMs actually exist. Can cause problems!"
+              key="ParseGamelistOnly" store="es"/>
+      <switch id="dev_local_art" label="SEARCH FOR LOCAL ART" description="If no image is specified in the gamelist, try to find media with the same filename to use."
+              key="LocalArt" store="es"/>
+    </group>
+
+    <group id="dev_ui" label="USER INTERFACE">
+      <switch id="dev_carousel" label="CAROUSEL TRANSITIONS" key="MoveCarousel" store="es"/>
+      <switch id="dev_quick_system" label="QUICK SYSTEM SELECT" key="QuickSystemSelect" store="es"/>
+      <switch id="dev_quick_jump" label="QUICK JUMP LETTER" key="QuickJumpLetter" store="es"/>
+      <switch id="dev_osk" label="ON-SCREEN KEYBOARD" key="UseOSK" store="es"/>
+      <list id="dev_retroarch_menu" label="RETROARCH MENU DRIVER" key="global.retroarch.menu_driver">
+        <option value="" label="AUTO"/>
+        <option value="rgui"/>
+        <option value="xmb"/>
+        <option value="ozone"/>
+        <option value="glui"/>
+      </list>
+      <switch id="dev_first_joystick" label="CONTROL EMULATIONSTATION WITH FIRST JOYSTICK ONLY" key="FirstJoystickOnly" store="es"/>
+      <switch id="dev_stick_volume" label="RIGHT ANALOG STICK CHANGES VOLUME" description="Move the right stick up/down to raise or lower the audio volume."
+              key="RightStickVolume" store="es"/>
+      <slider id="dev_gun_tolerance" label="GUN MOVE TOLERENCE" key="GunMoveTolerence" store="es" min="0" max="10" step="0.1" unit="%"/>
+    </group>
+
+    <group id="dev_optimizations" label="OPTIMIZATIONS">
+      <switch id="dev_preload_ui" label="PRELOAD UI ELEMENTS ON BOOT" description="Reduces lag when entering gamelists from the system menu, increases boot time"
+              key="PreloadUI" store="es"/>
+      <switch id="dev_preload_media" label="PRELOAD METADATA MEDIA ON BOOT" description="Reduces lag when scrolling through a fully scraped gamelist, increases boot time"
+              key="PreloadMedias" store="es"/>
+      <switch id="dev_threaded_loading" label="THREADED LOADING" key="ThreadedLoading" store="es"/>
+      <switch id="dev_async_images" label="ASYNC IMAGE LOADING" key="AsyncImages" store="es"/>
+      <switch id="dev_optimize_vram" label="OPTIMIZE IMAGES VRAM USE" key="OptimizeVRAM" store="es"/>
+      <switch id="dev_optimize_video" label="OPTIMIZE VIDEO VRAM USAGE" key="OptimizeVideo" store="es"/>
+      <switch id="dev_file_cache" label="USE FILESYSTEM CACHE" key="UseFileCache" store="es" hook="reset-file-cache"/>
+    </group>
+  </menu>
+</menus>

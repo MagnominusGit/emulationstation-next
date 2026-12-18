@@ -185,6 +185,7 @@ set(ES_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiGeneralScreensaverOptions.cpp    
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guis/GuiSettings.cpp    
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/FrontendBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/GuiConfigMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuBuiltins.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/menus/MenuCommand.cpp
@@ -301,6 +302,12 @@ endif()
 install(TARGETS emulationstation
     RUNTIME
     DESTINATION bin)
+
+# Menu definitions (docs/menu-refactor/SPEC.md). ES reads /usr/share/emulationstation/menus.d,
+# so this matches with CMAKE_INSTALL_PREFIX=/usr.
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/menus.d/
+	DESTINATION share/emulationstation/menus.d
+	FILES_MATCHING PATTERN "*.xml")
 
 INCLUDE(InstallRequiredSystemLibraries)
 

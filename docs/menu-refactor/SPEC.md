@@ -91,7 +91,7 @@ Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu an
 | `min max step unit scale` | Slider. `scale="60"` displays minutes and stores seconds. |
 | `<option value="x" label="X"/>` | Static list options. |
 | `options="cmd"` | List options from a script (§5.5). Static `<option>`s are placed first, for entries like "NONE" or "DEFAULT". |
-| `keep-current="true"` | If the stored value isn't among the options, add it rather than silently selecting the first option. Today this is done by hand in about 10 places. |
+| `keep-current="true"` | If the stored value isn't among the options, add it rather than silently selecting the first option. Today this is done by hand in about 10 places. Without it, a value that isn't an option shows `default` if that is an option, else the first option. |
 
 ### 5.2 Applying a change
 
@@ -100,7 +100,7 @@ Every element can take `id`, `label`, `description` and `if` (§5.3). Submenu an
 | `apply="cmd"` | Command run when the value changed. `{value}` is the new value. |
 | `apply-on="cmd"` / `apply-off="cmd"` | Switch only: a different command for each direction. This avoids rewriting every `enable`/`disable` script. |
 | `when="close"` | Default. Applied when the menu closes, and only if the value changed. |
-| `when="change"` | Applied immediately when the widget changes, as most switches do today. |
+| `when="change"` | Applied immediately when the widget changes, as most switches do today. A slider applies on every step but is written to disk when the menu closes. |
 | `reload="true"` | Rebuild the menu after a change, with the cursor on the same row, so dependent rows appear or disappear via `if`. Unsaved changes to other rows survive the rebuild. If the row has its own `apply` it runs first; otherwise the row is applied with the rest when the menu closes. |
 | `confirm="text"` | Yes/no box before applying. For a row applied immediately it appears at once, and "no" reverts the change. For a row applied on close it appears as the menu closes, and "no" leaves the stored value alone. |
 | `reboot="notice"` | Show "REBOOT REQUIRED" once when the menu closes. |
@@ -159,26 +159,28 @@ The C++ is quoted from `GuiMenu.cpp`. These are illustrative, not final.
 ```
 (`rocknix-perf` is a proposed wrapper around `099-freqfunctions`, §8.)
 
-**ZRAM** (`openZramSettings`, 50 lines: a script-read value, rebuild on toggle, two rows saved by one command):
+**ZRAM** (`openZramSettings`, 50 lines: a script-read value, rebuild on toggle, two rows saved by one command). This is the shipped `menus.d/20-zram.xml`, which needs no script changes:
 ```xml
-<menu id="zram" title="ZRAM SWAP"
-      apply="/usr/bin/rocknix-memory-manager --zram-size {zram_size} --zram-algo {zram_algo} --reload">
+<menu id="zram" title="ZRAM SWAP">
   <switch id="zram_enabled" label="ENABLE ZRAM"
           description="Compresses unused memory so bigger games fit in RAM."
-          get="/usr/bin/rocknix-memory-manager --get-zram-enabled" reload="true"
-          apply-on="/usr/bin/rocknix-memory-manager --enable --reload"
+          get="/usr/bin/rocknix-memory-manager --get-zram | awk 'NR == 1 { print ($1 != 0) }'"
+          reload="true"
+          apply-on="/usr/bin/rocknix-memory-manager --zram-size 100% --reload"
           apply-off="/usr/bin/rocknix-memory-manager --zram-size 0 --reload"/>
-  <switch id="zram_algo" label="ZSTD COMPRESSION" on="zstd" off="lz4" if="value:zram_enabled"
-          get="/usr/bin/rocknix-memory-manager --get-zram-algo"
-          description="Recompresses idle memory with zstd every 10 minutes to save more space. Off uses only lz4, which is faster but saves less."/>
-  <list id="zram_size" label="ZRAM SIZE" if="value:zram_enabled" default="100%"
-        get="/usr/bin/rocknix-memory-manager --get-zram-size"
-        description="Swap space, as a percent of total RAM. Compressed, it never takes more than half of RAM.">
-    <option value="50%"/><option value="75%"/><option value="100%"/><option value="125%"/><option value="150%"/>
-  </list>
+  <group id="zram_options" if="value:zram_enabled"
+         apply="/usr/bin/rocknix-memory-manager --zram-size {zram_size} --zram-algo {zram_algo} --reload">
+    <switch id="zram_algo" label="ZSTD COMPRESSION" on="zstd" off="lz4"
+            get="/usr/bin/rocknix-memory-manager --get-zram | sed -n 2p"
+            description="Recompresses idle memory with zstd every 10 minutes to save more space. Off uses only lz4, which is faster but saves less."/>
+    <list id="zram_size" label="ZRAM SIZE" default="100%"
+          get="/usr/bin/rocknix-memory-manager --get-zram | sed -n 1p"
+          description="Swap space, as a percent of total RAM. Compressed, it never takes more than half of RAM.">
+      <option value="50%"/><option value="75%"/><option value="100%"/><option value="125%"/><option value="150%"/>
+    </list>
+  </group>
 </menu>
 ```
-(`--get-zram-*` and `--enable` are small additions to the existing script. Today `--get-zram` prints both values on two lines.)
 
 **Keyboard layout and variant** (~1690, 70 lines: dependent options, saved together, stored only if the command succeeds):
 ```xml
@@ -230,10 +232,11 @@ The C++ is quoted from `GuiMenu.cpp`. These are illustrative, not final.
 These are inserted with `<builtin name="..."/>`. A builtin can be one row, several rows or a submenu row. The list comes from the inventory:
 
 - **Network:** `wifi-networks` (scanning), `wifi-enable` (until `wifictl` handles the connect flow), `ip-address`, `local-play`.
+- **Tools** (Phase 1): `clean-gamelists`, `reset-gamelist-usage`, `reset-file-extensions`, `redetect-lang-region`, `find-netplay-achievements`, `clear-caches`, `boot-game` (stop launching the startup game), `public-web-access` (its description shows the address).
 - **Frontend:** `controllers`, `ui-mode` (passcode dialog), `theme` (theme set, subsets, theme options), `game-settings`, `per-system-settings`, `emulator-core` (emulator → core dependency), `collections`, `scraper`, `retroachievements`, `netplay`, `system-information`, `screensaver`, `update-gamelists`, `clean-gamelists`, `clear-caches`, `content-downloader`, `theme-installer`, `bezel-installer`, `updates` (stateful start/apply), `format-drive`.
-- **Audio:** `system-volume` (live mixer), `music-playlist`.
+- **Audio:** `system-volume` (live mixer), `favorite-music` (the favourites-only switch), `favorite-songs` (song picker).
 - **Quit:** `restart-es`, `reboot`, `shutdown`, `fast-shutdown`, `suspend`. These use ES's own `quitES` path.
-- **Hooks** for `hook=`: `reload-views`, `reload-gamelists`, `reload-locale`, `set-swap-interval`, `log-init`, `reset-file-cache`, `play-music`.
+- **Hooks** for `hook=`: `reload-views`, `set-swap-interval`, `log-init`, `reset-file-cache`, `background-music` (start or stop the frontend music), `music-playlist`, `navigation-sounds` (leave the INSTANT power saver mode). Later phases will add `reload-gamelists` and `reload-locale`.
 - **Predicates** for `if="builtin:..."`: `ui-full`, `volume-control`, `tts`, `netplay`, `retroachievements`.
 
 Phase 0 (§9) wraps the existing `open*` functions as builtins without rewriting them. The builtin list shrinks as more moves to config.
@@ -257,7 +260,8 @@ sydarn expected some scripts would need changing. These are the ones the invento
    | CPU list for the SUSPEND group, which misses RK3576 and SM8650 | `DEVICE_SUSPEND`, or `exists:/sys/power/state` |
    | CPU list for CORES USED | `DEVICE_HAS_BIG_LITTLE` |
    | `X86`/`X86_64` for "hide ES while a game runs" | `env:HW_ARCH=x86_64` or similar |
-5. **Small script additions:** `rocknix-memory-manager --get-zram-size|--get-zram-algo|--enable`. `setrootpass` should accept a quoted argument.
+5. **Small script additions:** `setrootpass` should accept a quoted argument. (ZRAM turned out not to need any: `--zram-size` and `--zram-algo` already work on their own.)
+6. **Install the menu files.** The ES package recipe copies ES files by hand, so it needs one line when it moves to an ES version with config menus: copy `menus.d/*.xml` to `/usr/share/emulationstation/menus.d/`. `make install` does this already (`CMAKE_INSTALL_PREFIX=/usr`).
 
 With these, ROCKNIX ES can be built without per-device macros, which removes a reason to rebuild ES for each device.
 
@@ -272,6 +276,9 @@ Each phase is one ES PR plus, when needed, one distro PR. Because of the C++ fal
   - Acceptance: menus are pixel-identical on device. With the XML removed, ES falls back to C++.
   - Status: implemented on `declarative-menus`. On a desktop ROCKNIX build, the main menu, Controllers, System Settings and Quit screens are pixel-identical with and without the XML (clock masked), and `docs/menu-refactor/examples/90-engine-test.xml` exercises every primitive. Not yet tried on a device.
 - **Phase 1, simple menus.** Reset, ZRAM, network services, Sound, Developer options. These are mostly key-bound switches and lists. Delete the replaced C++ in the same PR.
+  - Status: Reset, ZRAM, Sound and Developer options are config (`menus.d/10-sound.xml`, `20-*.xml`) and their C++ is gone. On a desktop build, Sound, Reset and ZRAM are pixel-identical to the C++ screens, Reset runs the same commands, ZRAM ends in the same state, and Developer options writes the same settings. Rows that did nothing on ROCKNIX were not carried over (§10, Q6): OVERSCAN, ENABLE PS3 CONTROLLER SUPPORT, and the never-compiled HIDE EMULATIONSTATION WHEN RUNNING A GAME. CREATE A SUPPORT FILE and FORMAT A DISK need batocera scripts, so they are left out too.
+  - Network services are still C++: they share the Network Settings screen with the Wi-Fi rows, which rebuild the screen from C++. They move together with Network Settings.
+  - Since the C++ for these menus is gone, ES needs the menu files installed (§8, item 6). Without them it still starts, leaves those entries out, and logs which menus are missing.
 - **Phase 2, System Settings and Updates.** The largest function, about 1,600 lines. Needs the §8 script changes, so it pairs with distro PRs.
 - **Phase 3, scoped menus.** The global, per-system and per-game option menus (`popSpecificConfigurationGui`, Latency Reduction, System Options) take a `{config}` key prefix and an inherited "DEFAULT" option. Converge with `es_features.cfg`, which already does this for emulator options.
 - **Phase 4, cleanup.** Remove dead code (§10.1) and the remaining `#if defined(ROCKNIX)` / `!defined(ROCKNIX)` branches.

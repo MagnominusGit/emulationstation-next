@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  System Settings > ZRAM SWAP.
+  rocknix-memory-manager keeps the state: `--get-zram` prints the size (0 = off) and the algorithm.
+  Turning ZRAM on or off applies at once and redraws the menu; size and compression apply on close.
+-->
+<menus>
+  <menu id="zram" title="ZRAM SWAP">
+    <switch id="zram_enabled" label="ENABLE ZRAM" description="Compresses unused memory so bigger games fit in RAM."
+            get="/usr/bin/rocknix-memory-manager --get-zram | awk 'NR == 1 { print ($1 != 0) }'"
+            reload="true"
+            apply-on="/usr/bin/rocknix-memory-manager --zram-size 100% --reload"
+            apply-off="/usr/bin/rocknix-memory-manager --zram-size 0 --reload"/>
+
+    <group id="zram_options" if="value:zram_enabled"
+           apply="/usr/bin/rocknix-memory-manager --zram-size {zram_size} --zram-algo {zram_algo} --reload">
+      <switch id="zram_algo" label="ZSTD COMPRESSION"
+              description="Recompresses idle memory with zstd every 10 minutes to save more space. Off uses only lz4, which is faster but saves less."
+              get="/usr/bin/rocknix-memory-manager --get-zram | sed -n 2p" on="zstd" off="lz4"/>
+      <list id="zram_size" label="ZRAM SIZE"
+            description="Swap space, as a percent of total RAM. Compressed, it never takes more than half of RAM."
+            get="/usr/bin/rocknix-memory-manager --get-zram | sed -n 1p" default="100%">
+        <option value="50%"/>
+        <option value="75%"/>
+        <option value="100%"/>
+        <option value="125%"/>
+        <option value="150%"/>
+      </list>
+    </group>
+  </menu>
+</menus>

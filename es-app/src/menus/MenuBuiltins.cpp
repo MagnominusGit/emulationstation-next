@@ -1,11 +1,15 @@
 #include "menus/MenuBuiltins.h"
 
 #include "ApiSystem.h"
+#include "AudioManager.h"
 #include "Log.h"
+#include "PowerSaver.h"
+#include "Settings.h"
 #include "SystemData.h"
 #include "TextToSpeech.h"
 #include "VolumeControl.h"
 #include "renderers/Renderer.h"
+#include "utils/FileSystemUtil.h"
 #include "views/UIModeController.h"
 #include "views/ViewController.h"
 
@@ -15,6 +19,8 @@
 
 namespace menus
 {
+	void registerFrontendBuiltins(); // FrontendBuiltins.cpp
+
 	namespace
 	{
 		struct OpenerEntry
@@ -54,6 +60,36 @@ namespace menus
 			r.hooks["reload-views"] = [](Window* window) { ViewController::get()->reloadAll(window); };
 			r.hooks["set-swap-interval"] = [](Window*) { Renderer::setSwapInterval(); };
 			r.hooks["log-init"] = [](Window*) { Log::init(); };
+			registerFrontendBuiltins();
+
+			r.hooks["reset-file-cache"] = [](Window*) { Utils::FileSystem::FileSystemCache::reset(); };
+
+			// Starts or stops the frontend music to match audio.bgmusic.
+			r.hooks["background-music"] = [](Window*)
+			{
+				if (Settings::getInstance()->getBool("audio.bgmusic"))
+					AudioManager::getInstance()->playRandomMusic();
+				else
+					AudioManager::getInstance()->stopMusic();
+			};
+
+			// Rebuilds the playlist for the current system after the music folder settings changed.
+			r.hooks["music-playlist"] = [](Window*)
+			{
+				auto system = ViewController::get()->getState().getSystem();
+				if (system != nullptr)
+					AudioManager::getInstance()->changePlaylist(system->getTheme(), true);
+			};
+
+			// Navigation sounds don't play in the INSTANT power saver mode, so leave it.
+			r.hooks["navigation-sounds"] = [](Window*)
+			{
+				if (Settings::getInstance()->getBool("EnableSounds") && PowerSaver::getMode() == PowerSaver::INSTANT)
+				{
+					Settings::getInstance()->setPowerSaverMode("default");
+					PowerSaver::init();
+				}
+			};
 		}
 
 		Registry& registry()

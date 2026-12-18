@@ -48,6 +48,7 @@ public:
 private:
         void addEntry(const std::string& name, bool add_arrow, const std::function<void()>& func, const std::string iconName = "");
         void addDefaultMainMenuEntries();
+        void addConfigMenuEntry(const std::string& label, const std::string& menuId, const std::string& iconName);
         bool addMainMenuEntriesFromConfig();
         void registerMenuBuiltins();
         void addVersionInfo();
@@ -55,7 +56,6 @@ private:
         void openConfigInput(); 
         void openScraperSettings();
         void openScreensaverOptions();  
-        void openSoundSettings();
         void openUISettings();
         void openUpdatesSettings(bool selectTorrentService = false);
         
@@ -65,11 +65,8 @@ private:
         void openQuitMenu();
         void openSystemInformations();
         void openServicesSettings();
-        void openZramSettings();
         void openMultiScreensSettings();
         void openDmdSettings();
-        void openDeveloperSettings();
-        void openResetOptions();
         void openNetplaySettings(); 
         void openRetroachievementsSettings();
         void openAnalogSticksLedControls();

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Main menu > SOUND SETTINGS.
+  The system volume slider and the favourites switch are C++ (FrontendBuiltins.cpp).
+-->
+<menus>
+  <menu id="sound-settings" title="SOUND SETTINGS">
+    <group id="sound_volume" label="VOLUME" if="builtin:volume-control">
+      <builtin id="sound_system_volume" name="system-volume"/>
+      <!-- Changes the music volume live; written to disk when the menu closes. -->
+      <slider id="sound_music_volume" label="MUSIC VOLUME" key="MusicVolume" store="es" min="0" max="100" step="1" unit="%" when="change"/>
+      <switch id="sound_volume_popup" label="SHOW OVERLAY WHEN VOLUME CHANGES" key="VolumePopup" store="es"/>
+    </group>
+
+    <group id="sound_music" label="MUSIC">
+      <switch id="sound_bgmusic" label="FRONTEND MUSIC" key="audio.bgmusic" store="es" hook="background-music"/>
+      <switch id="sound_titles" label="DISPLAY SONG TITLES" key="audio.display_titles" store="es"/>
+      <slider id="sound_titles_time" label="SONG TITLE DISPLAY DURATION" key="audio.display_titles_time" store="es" min="2" max="120" step="2" unit="s"/>
+      <switch id="sound_per_system" label="ONLY PLAY SYSTEM-SPECIFIC MUSIC FOLDER" key="audio.persystem" store="es" hook="music-playlist"/>
+      <switch id="sound_theme_music" label="PLAY SYSTEM-SPECIFIC MUSIC" key="audio.thememusics" store="es" hook="music-playlist"/>
+      <switch id="sound_video_lowers" label="LOWER MUSIC WHEN PLAYING VIDEO" key="VideoLowersMusic" store="es"/>
+      <builtin id="sound_favorites" name="favorite-music"/>
+      <submenu id="sound_favorite_songs" menu="favorite-songs" label="SELECTION OF FAVORITE SONGS"/>
+    </group>
+
+    <group id="sound_sounds" label="SOUNDS">
+      <switch id="sound_navigation" label="ENABLE NAVIGATION SOUNDS" key="EnableSounds" store="es" hook="navigation-sounds"/>
+      <switch id="sound_battery_warning" label="ENABLE AUDIBLE BATTERY WARNING" key="system.battery.warning"/>
+      <slider id="sound_battery_threshold" label="BATTERY WARNING THRESHOLD" key="system.battery.warning_threshold" min="0" max="50" step="1" unit="%" default="25"/>
+      <switch id="sound_video_audio" label="ENABLE VIDEO PREVIEW AUDIO" key="VideoAudio" store="es"/>
+    </group>
+  </menu>
+</menus>

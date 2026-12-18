@@ -238,7 +238,11 @@ namespace menus
 				label = node->attr("menu");
 
 			flushHeaders();
-			mMenu->addEntry(label, true, [this, node] { openSubmenu(node); }, node->attr("icon"), focus);
+			auto open = [this, node] { openSubmenu(node); };
+			if (node->has("description"))
+				mMenu->addWithDescription(label, tr(node->attr("description")), nullptr, open, node->attr("icon"), focus);
+			else
+				mMenu->addEntry(label, true, open, node->attr("icon"), focus);
 			mRowCount++;
 			return;
 		}
@@ -246,7 +250,12 @@ namespace menus
 		if (type == "action")
 		{
 			flushHeaders();
-			mMenu->addEntry(tr(node->attr("label")), true, [this, node] { runAction(node); }, node->attr("icon"), focus);
+			// Like GuiSettings: a described row that runs something has a one-line description.
+			auto run = [this, node] { runAction(node); };
+			if (node->has("description"))
+				mMenu->addWithDescription(tr(node->attr("label")), tr(node->attr("description")), nullptr, run, node->attr("icon"), focus);
+			else
+				mMenu->addEntry(tr(node->attr("label")), true, run, node->attr("icon"), focus);
 			mRowCount++;
 			return;
 		}
@@ -263,6 +272,8 @@ namespace menus
 			{
 				GuiSettings* settings = mSettings;
 				context.addSaveFunc = [settings](const std::function<void()>& func) { settings->addSaveFunc(func); };
+				context.close = [settings] { settings->close(); };
+				context.requestRebootNotice = [this] { mRebootNotice = true; };
 			}
 
 			if (MenuBuiltins::insertRows(node->attr("name"), context))
@@ -279,7 +290,7 @@ namespace menus
 
 			flushHeaders();
 			if (node->has("description"))
-				mMenu->addWithDescription(tr(node->attr("label")), tr(node->attr("description")), text, nullptr, "", focus);
+				mMenu->addWithDescription(tr(node->attr("label")), tr(node->attr("description")), text, nullptr, "", focus, true);
 			else
 				mMenu->addWithLabel(tr(node->attr("label")), text, nullptr, "", focus);
 
@@ -349,9 +360,21 @@ namespace menus
 					options->push_back(option);
 			}
 
-			bool found = std::any_of(options->cbegin(), options->cend(), [&raw](const std::pair<std::string, std::string>& o) { return o.first == raw; });
-			if (!found && node->attr("keep-current") == "true" && !raw.empty())
-				options->push_back(std::make_pair(raw, raw));
+			auto isOption = [options](const std::string& value)
+			{
+				return std::any_of(options->cbegin(), options->cend(), [&value](const std::pair<std::string, std::string>& o) { return o.first == value; });
+			};
+
+			// A value that isn't among the options is kept (keep-current), or replaced by
+			// `default` if that is an option, or else by the first option.
+			std::string selected = raw;
+			if (!isOption(raw))
+			{
+				if (node->attr("keep-current") == "true" && !raw.empty())
+					options->push_back(std::make_pair(raw, raw));
+				else if (node->has("default") && isOption(node->attr("default")))
+					selected = node->attr("default");
+			}
 
 			if (options->empty())
 				options->push_back(std::make_pair(raw, raw)); // an empty list can't be read
@@ -374,7 +397,7 @@ namespace menus
 					list->selectFirstItem();
 			};
 
-			fill(raw);
+			fill(selected);
 
 			e->read = [list] { return list->getSelected(); };
 			e->write = [this, fill](const std::string& value)
@@ -433,7 +456,7 @@ namespace menus
 		{
 			flushHeaders();
 			if (node->has("description"))
-				mMenu->addWithDescription(label, tr(node->attr("description")), component, nullptr, "", focus);
+				mMenu->addWithDescription(label, tr(node->attr("description")), component, nullptr, "", focus, true); // wraps, as GuiSettings does
 			else
 				mMenu->addWithLabel(label, component, nullptr, "", focus);
 		}
@@ -546,8 +569,13 @@ namespace menus
 			if (execute(mWindow, plan, &mRebootNotice, &mHooks))
 			{
 				e->loaded = e->read();
-				SystemConf::getInstance()->saveSystemConf();
-				Settings::getInstance()->saveFile();
+
+				// A slider changes on every step: its value is written to disk when the menu closes.
+				if (e->node->type != "slider")
+				{
+					SystemConf::getInstance()->saveSystemConf();
+					Settings::getInstance()->saveFile();
+				}
 			}
 			else
 				e->write(previous);
@@ -604,7 +632,7 @@ namespace menus
 			store.key = entry->node->attr("key");
 			store.es = entry->node->attr("store") == "es";
 			store.value = entry->read();
-			store.boolValue = entry->isSwitch ? store.value == entry->onValue : isTruthy(store.value);
+			store.boolValue = isTruthy(store.value); // on="0" off="1" stores an inverted bool
 			plan.stores.push_back(store);
 		}
 

@@ -154,6 +154,15 @@ namespace menus
 			}
 
 			LOG(LogInfo) << "Menus: " << instance.mLoadedFiles.size() << " file(s), " << instance.mMenus.size() << " menu(s) loaded";
+
+			if (instance.mLoadedFiles.empty())
+			{
+				std::string where;
+				for (auto& path : getDefaultPaths())
+					where += (where.empty() ? "" : ", ") + path;
+
+				LOG(LogError) << "Menus: no menu files found in " << where << ". Menus that exist only as config are missing.";
+			}
 		}
 
 		return instance;

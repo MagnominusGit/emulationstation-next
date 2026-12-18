@@ -207,7 +207,7 @@ void GuiMenu::addDefaultMainMenuEntries()
 		addEntry(GuiControllersSettings::getControllersSettingsLabel(), true, [window] { GuiControllersSettings::openControllersSettings(window); }, "iconControllers");
 		addEntry(_("USER INTERFACE SETTINGS").c_str(), true, [this] { openUISettings(); }, "iconUI");
 		addEntry(_("GAME COLLECTION SETTINGS").c_str(), true, [this] { openCollectionSystemSettings(); }, "iconAdvanced");
-		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
+		addConfigMenuEntry(_("SOUND SETTINGS"), "sound-settings", "iconSound");
 
 		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::WIFI))
 			addEntry(_("NETWORK SETTINGS").c_str(), true, [this] { openNetworkSettings(); }, "iconNetwork");
@@ -222,7 +222,7 @@ void GuiMenu::addDefaultMainMenuEntries()
 		else
 			addEntry(_("CONFIGURE INPUT"), true, [this] { openConfigInput(); }, "iconControllers");
 
-		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
+		addConfigMenuEntry(_("SOUND SETTINGS"), "sound-settings", "iconSound");
 		addEntry(_("GAME COLLECTION SETTINGS").c_str(), true, [this] { openCollectionSystemSettings(); }, "iconAdvanced");
 
 		if (!ApiSystem::getInstance()->isScriptingSupported(ApiSystem::GAMESETTINGS))
@@ -258,6 +258,30 @@ void GuiMenu::addDefaultMainMenuEntries()
 #else
 	addEntry(_("QUIT").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
 #endif
+}
+
+// A row that opens a menu from menus.d. Left out, with an error in the log, if no menu file defines it.
+static void addConfigMenuRow(Window* window, GuiSettings* s, const std::string& label, const std::string& menuId)
+{
+	if (menus::MenuConfig::getInstance().getMenu(menuId) == nullptr)
+	{
+		LOG(LogError) << "Menus: no menu '" << menuId << "' in menus.d, leaving out " << label;
+		return;
+	}
+
+	s->addEntry(label, true, [window, menuId] { menus::GuiConfigMenu::open(window, menuId); });
+}
+
+void GuiMenu::addConfigMenuEntry(const std::string& label, const std::string& menuId, const std::string& iconName)
+{
+	if (menus::MenuConfig::getInstance().getMenu(menuId) == nullptr)
+	{
+		LOG(LogError) << "Menus: no menu '" << menuId << "' in menus.d, leaving out " << label;
+		return;
+	}
+
+	Window* window = mWindow;
+	addEntry(label, true, [window, menuId] { menus::GuiConfigMenu::open(window, menuId); }, iconName);
 }
 
 GuiMenu::~GuiMenu()
@@ -300,7 +324,6 @@ void GuiMenu::registerMenuBuiltins()
 		[] { return GuiControllersSettings::getControllersSettingsLabel(); }, this);
 	MenuBuiltins::registerOpener("ui-settings", [this](Window*) { openUISettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("collections", [this](Window*) { openCollectionSystemSettings(); }, nullptr, this);
-	MenuBuiltins::registerOpener("sound-settings", [this](Window*) { openSoundSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("network-settings", [this](Window*) { openNetworkSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("scraper", [this](Window*) { openScraperSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("updates", [this](Window*) { openUpdatesSettings(); }, nullptr, this);
@@ -317,9 +340,6 @@ void GuiMenu::registerMenuBuiltins()
 	}, nullptr, this);
 
 	// Submenus of System Settings and others, for later phases.
-	MenuBuiltins::registerOpener("zram", [this](Window*) { openZramSettings(); }, nullptr, this);
-	MenuBuiltins::registerOpener("reset", [this](Window*) { openResetOptions(); }, nullptr, this);
-	MenuBuiltins::registerOpener("developer", [this](Window*) { openDeveloperSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("services", [this](Window*) { openServicesSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("retroachievements-settings", [this](Window*) { openRetroachievementsSettings(); }, nullptr, this);
 	MenuBuiltins::registerOpener("netplay-settings", [this](Window*) { openNetplaySettings(); }, nullptr, this);
@@ -342,128 +362,6 @@ void GuiMenu::registerMenuBuiltins()
 		}, context.node->attr("icon", "iconKodi"));
 	}, this);
 #endif
-}
-
-void GuiMenu::openResetOptions()
-{
-	Window *window = mWindow;
-
-	auto s = new GuiSettings(mWindow, _("SYSTEM MANAGEMENT AND RESET").c_str());
-
-	s->addGroup(_("DATA MANAGEMENT"));
-	s->addEntry(_("BACKUP CONFIGURATIONS"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING THIS WILL RESTART EMULATIONSTATION!\n\nAFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/ROCKNIX_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!\n\nBACKUP CURRENT CONFIG AND RESTART?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/backuptool backup\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	s->addEntry(_("RESTORE FROM BACKUP"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING THIS WILL REBOOT YOUR DEVICE!\n\nYOUR EXISTING CONFIGURATION WILL BE OVERWRITTEN!\n\nRESTORE FROM BACKUP AND RESTART?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/backuptool restore\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	s->addEntry(_("CLEAN GAMELISTS & REMOVE UNUSED MEDIA"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("ARE YOU SURE?"), _("YES"), [&]
-	{
-		int idx = 0;
-		for (auto system : SystemData::sSystemVector)
-		{
-			cleanupGamelist(system);
-			idx++;
-		}
-		}, _("NO"), nullptr));
-	});
-
-	s->addGroup(_("EMULATOR MANAGEMENT"));
-	s->addEntry(_("RESET RETROARCH CONFIG TO DEFAULT"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: RETROARCH CONFIG WILL RESET TO DEFAULT\n\nPER-CORE CONFIGURATIONS WILL NOT BE AFFECTED AND NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH CONFIG TO DEFAULT?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset retroarch\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	s->addEntry(_("RESET OVERLAYS (CORES, CHEATS, JOYPADS, ETC)"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: ALL CUSTOM RETROARCH OVERLAYS WILL BE REMOVED\n\nCUSTOM CORES, JOYSTICKS, CHEATS, ETC. NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH OVERLAYS TO DEFAULT?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset overlays\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	s->addEntry(_("FULLY RESET RETROARCH"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: RETROARCH AND ALL USER SAVED CONFIGURATIONS WILL RESET TO DEFAULT\n\nPER-CORE CONFIGURATIONS WILL BE REMOVED AND NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset retroarch-full && /usr/bin/factoryreset overlays\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	s->addEntry(_("RESET MEDNAFEN CONFIG TO DEFAULT"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: MEDNAFEN CONFIG WILL RESET TO DEFAULT\n\nNO BACKUP WILL BE CREATED!\n\nRESET MEDNAFEN CONFIG TO DEFAULT?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset mednafen\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	s->addEntry(_("RESET STANDALONE EMULATOR CONFIGS TO DEFAULT"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: STANDALONE EMULATOR CONFIGS WILL RESET TO DEFAULT\n\nNO BACKUP WILL BE CREATED!\n\nRESET STANDALONE EMULATOR CONFIGS TO DEFAULT?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset standalone\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-        s->addEntry(_("FULLY RESET PORTMASTER"), true, [window] {
-        window->pushGui(new GuiMsgBox(window, _("WARNING: PORTMASTER WILL RESET TO DEFAULT\n\nNO BACKUP WILL BE CREATED!\n\nRESET RESET PORTMASTER TO DEFAULT?"), _("YES"),
-                [] {
-                Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset portmaster\"", "", nullptr);
-                }, _("NO"), nullptr));
-        });
-
-	s->addGroup(_("SYSTEM MANAGEMENT"));
-
-	s->addEntry(_("AUDIO RESET"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: AUDIO SETTINGS WILL BE RESET TO DEFAULTS AND THE SYSTEM WILL REBOOT!\n\nRESET AUDIO AND RESTART?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset audio\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	if (Utils::Platform::GetEnv("DEVICE_RK817_FUEL_GAUGE") == "true") {
-		s->addEntry(_("RESET BATTERY FUEL GAUGE"), true, [window] {
-		window->pushGui(new GuiMsgBox(window, _("WARNING: THE PMIC FUEL GAUGE WILL BE RESET AND THE SYSTEM WILL POWER OFF!\n\nLEAVE THE CHARGER UNPLUGGED AND POWER THE DEVICE BACK ON AFTER A FEW SECONDS. THE BATTERY LEVEL IS RE-ESTIMATED FROM THE RESTING BATTERY VOLTAGE AND BECOMES ACCURATE AGAIN AFTER A FULL CHARGE.\n\nRESET FUEL GAUGE AND POWER OFF?"), _("YES"),
-			[] {
-			Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset rk817-fuelgauge\"", "", nullptr);
-			}, _("NO"), nullptr));
-		});
-	}
-
-	if (Utils::Platform::GetEnv("DEVICE_PANEL_CALIBRATION") == "true") {
-		s->addEntry(_("CALIBRATE DISPLAY REFRESH RATE"), true, [window] {
-		window->pushGui(new GuiMsgBox(window, _("THE DISPLAY WILL SWITCH BETWEEN 120 HZ AND 60 HZ WHILE ITS REFRESH RATE IS MEASURED. THIS TAKES ABOUT A MINUTE.\n\nCALIBRATE THE DISPLAY?"), _("YES"),
-			[] {
-			Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/rocknix-panel-calibration\"", "", nullptr);
-			}, _("NO"), nullptr));
-		});
-	}
-
-	#if defined(BATTERYPLUS)
-		s->addEntry(_("RESET BATTERYPLUS CALIBRATION"), true, [window] {
-		window->pushGui(new GuiMsgBox(window, _("ARE YOU SURE?"), _("YES"),
-			[] {
-			Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset batteryplus\"", "", nullptr);
-			}, _("NO"), nullptr));
-		});
-	#endif
-
-	s->addEntry(_("FACTORY RESET"), true, [window] {
-	window->pushGui(new GuiMsgBox(window, _("WARNING: YOUR DATA AND ALL OTHER CONFIGURATIONS WILL BE RESET TO DEFAULTS!\n\nIF YOU WANT TO KEEP YOUR SETTINGS MAKE A BACKUP AND SAVE IT ON AN EXTERNAL DRIVE BEFORE RUNING THIS OPTION!\n\nEJECT YOUR GAME CARD BEFORE PROCEEDING!\n\nRESET SYSTEM AND RESTART?"), _("YES"),
-		[] {
-		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/factoryreset ALL\"", "", nullptr);
-		}, _("NO"), nullptr));
-	});
-
-	mWindow->pushGui(s);
 }
 
 void GuiMenu::openScraperSettings()
@@ -635,56 +533,6 @@ void GuiMenu::openServicesSettings()
 	    ApiSystem::getInstance()->enableService(services[i].name, service_enabled->getState());
 	  });
 	}
-
-	mWindow->pushGui(s);
-}
-
-static void applyZramSettings(const std::string& size, bool zstd)
-{
-	Utils::Platform::runSystemCommand("/usr/bin/rocknix-memory-manager --zram-size " + size + " --zram-algo " + (zstd ? "zstd" : "lz4") + " --reload", "", nullptr);
-}
-
-void GuiMenu::openZramSettings()
-{
-	auto config = ApiSystem::executeScriptLegacy("/usr/bin/rocknix-memory-manager --get-zram");
-	std::string size = config.size() > 0 ? config[0] : "0";
-	bool zstd = config.size() > 1 && config[1] == "zstd";
-	bool zramEnabled = size != "0";
-
-	std::vector<std::string> sizes = { "50%", "75%", "100%", "125%", "150%" };
-	if (std::find(sizes.begin(), sizes.end(), size) == sizes.end())
-		size = "100%";
-
-	auto s = new GuiSettings(mWindow, _("ZRAM SWAP").c_str());
-
-	auto enable_zram = std::make_shared<SwitchComponent>(mWindow);
-	enable_zram->setState(zramEnabled);
-	s->addWithDescription(_("ENABLE ZRAM"), _("Compresses unused memory so bigger games fit in RAM."), enable_zram);
-
-	if (zramEnabled)
-	{
-		auto zstd_zram = std::make_shared<SwitchComponent>(mWindow);
-		zstd_zram->setState(zstd);
-		s->addWithDescription(_("ZSTD COMPRESSION"), _("Recompresses idle memory with zstd every 10 minutes to save more space. Off uses only lz4, which is faster but saves less."), zstd_zram);
-
-		auto size_zram = std::make_shared<OptionListComponent<std::string> >(mWindow, _("ZRAM SIZE"), false);
-		for (auto& option : sizes)
-			size_zram->add(option, option, option == size);
-		s->addWithDescription(_("ZRAM SIZE"), _("Swap space, as a percent of total RAM. Compressed, it never takes more than half of RAM."), size_zram);
-
-		s->addSaveFunc([size, zstd, size_zram, zstd_zram]
-		{
-			if (size_zram->getSelected() != size || zstd_zram->getState() != zstd)
-				applyZramSettings(size_zram->getSelected(), zstd_zram->getState());
-		});
-	}
-
-	enable_zram->setOnChangedCallback([this, s, enable_zram, size, zstd]()
-	{
-		applyZramSettings(enable_zram->getState() ? size : "0", zstd);
-		delete s;
-		openZramSettings();
-	});
 
 	mWindow->pushGui(s);
 }
@@ -962,481 +810,6 @@ void GuiMenu::openMultiScreensSettings()
 	});
 
 	window->pushGui(s);
-}
-
-void GuiMenu::openDeveloperSettings()
-{
-	Window *window = mWindow;
-
-	auto s = new GuiSettings(mWindow, _("FRONTEND DEVELOPER OPTIONS").c_str());
-	
-	s->addGroup(_("VIDEO OPTIONS"));
-
-	// maximum vram
-	auto max_vram = std::make_shared<SliderComponent>(mWindow, 40.f, 1000.f, 10.f, "Mb");
-	max_vram->setValue((float)(Settings::getInstance()->getInt("MaxVRAM")));
-	s->addWithLabel(_("VRAM LIMIT"), max_vram);
-	s->addSaveFunc([max_vram] { Settings::getInstance()->setInt("MaxVRAM", (int)round(max_vram->getValue())); });
-	
-	s->addSwitch(_("SHOW FRAMERATE"), _("Also turns on the emulator's native FPS counter, if available."), "DrawFramerate", true, nullptr);
-	s->addSwitch(_("VSYNC"), "VSync", true, [] { Renderer::setSwapInterval(); });
-	
-	// Antialiasing (solves flickering issues with AMD on Windows in some cases)
-	auto antiAliasing = std::make_shared<OptionListComponent<int>>(mWindow, _("ANTI-ALIASING (MSAA)"), false);
-	antiAliasing->add(_("DISABLED"), 0, Settings::getInstance()->getInt("AntiAliasing") == 0);
-	antiAliasing->add("2X", 2, Settings::getInstance()->getInt("AntiAliasing") == 2);
-	antiAliasing->add("4X", 4, Settings::getInstance()->getInt("AntiAliasing") == 4);
-	if (!antiAliasing->hasSelection())
-		antiAliasing->selectFirstItem();
-	s->addWithLabel(_("ANTI-ALIASING (MSAA)"), antiAliasing);
-	s->addSaveFunc([s, antiAliasing]
-		{
-			if (Settings::getInstance()->setInt("AntiAliasing", antiAliasing->getSelected()))
-				s->setVariable("reboot", true);
-		});
-
-	auto fpsLimit = std::make_shared<OptionListComponent<int>>(mWindow, _("FPS LIMIT"), false);
-	fpsLimit->add(_("NO"), 0, Settings::FpsLimit() == 0);
-	fpsLimit->add("25", 25, Settings::FpsLimit() == 25);
-	fpsLimit->add("30", 30, Settings::FpsLimit() == 30);
-	fpsLimit->add("50", 50, Settings::FpsLimit() == 50);
-	fpsLimit->add("60", 60, Settings::FpsLimit() == 60);
-	fpsLimit->add("75", 75, Settings::FpsLimit() == 75);
-	fpsLimit->add("90", 90, Settings::FpsLimit() == 90);
-	fpsLimit->add("100", 100, Settings::FpsLimit() == 100);
-	fpsLimit->add("120", 120, Settings::FpsLimit() == 120);
-	fpsLimit->add("144", 144, Settings::FpsLimit() == 144);
-	s->addWithLabel(_("FPS LIMIT"), fpsLimit);
-	s->addSaveFunc([fpsLimit] { Settings::setFpsLimit(fpsLimit->getSelected()); });
-
-#if defined(BATOCERA) || defined(ROCKNIX)
-	// overscan
-	auto overscan_enabled = std::make_shared<SwitchComponent>(mWindow);
-	overscan_enabled->setState(Settings::getInstance()->getBool("Overscan"));
-	s->addWithLabel(_("OVERSCAN"), overscan_enabled);
-	s->addSaveFunc([overscan_enabled] 
-	{
-		if (Settings::getInstance()->getBool("Overscan") != overscan_enabled->getState()) 
-		{
-			Settings::getInstance()->setBool("Overscan", overscan_enabled->getState());
-			ApiSystem::getInstance()->setOverscan(overscan_enabled->getState());
-		}
-	});
-#endif
-
-#ifdef _RPI_
-	// Video Player - VideoOmxPlayer
-	auto omx_player = std::make_shared<SwitchComponent>(mWindow);
-	omx_player->setState(Settings::getInstance()->getBool("VideoOmxPlayer"));
-	s->addWithLabel(_("USE OMX PLAYER (HARDWARE ACCELERATED)"), omx_player);
-	s->addSaveFunc([omx_player, window]
-	{
-		// need to reload all views to re-create the right video components
-		bool needReload = false;
-		if (Settings::getInstance()->getBool("VideoOmxPlayer") != omx_player->getState())
-			needReload = true;
-
-		Settings::getInstance()->setBool("VideoOmxPlayer", omx_player->getState());
-
-		if (needReload)
-		{
-			ViewController::get()->reloadAll(window);
-			window->closeSplashScreen();
-		}
-	});
-#endif
-
-	s->addGroup(_("TOOLS"));	
-
-#ifndef WIN32
-	// GAME AT STARTUP
-	if (!SystemConf::getInstance()->get("global.bootgame.path").empty())
-	{		
-		std::string gamelabel = SystemConf::getInstance()->get("global.bootgame.path");			
-		gamelabel = Utils::FileSystem::getStem(gamelabel) + " [" + Utils::FileSystem::getStem(Utils::FileSystem::getParent(gamelabel)) + "]";
-
-		s->addWithDescription(_("STOP LAUNCHING THIS GAME AT STARTUP"), gamelabel, nullptr, [s]
-		{
-			SystemConf::getInstance()->set("global.bootgame.path", "");
-			SystemConf::getInstance()->set("global.bootgame.cmd", "");
-
-			s->close();
-		});
-	}
-#endif
-
-	// WEB ACCESS
-	auto hostName = Utils::String::toLower(ApiSystem::getInstance()->getHostsName());
-
-	auto webAccess = std::make_shared<SwitchComponent>(mWindow);
-	webAccess->setState(Settings::getInstance()->getBool("PublicWebAccess"));
-	s->addWithDescription(_("ENABLE PUBLIC WEB API ACCESS"), Utils::String::format(_("Allow public web access API using %s").c_str(), std::string("http://" + hostName + ":1234").c_str()), webAccess);
-	s->addSaveFunc([webAccess, window, s]
-	{ 
-	  if (Settings::getInstance()->setBool("PublicWebAccess", webAccess->getState())) 
-	  {
-		  s->setVariable("reboot", true);
-		  s->setVariable("exitreboot", true);
-	  }
-	});
-
-	// log level
-	auto logLevel = std::make_shared< OptionListComponent<std::string> >(mWindow, _("LOG LEVEL"), false);
-	std::vector<std::string> modes;
-	modes.push_back("default");
-	modes.push_back("disabled");
-	modes.push_back("warning");
-	modes.push_back("error");
-	modes.push_back("debug");
-
-	auto level = Settings::getInstance()->getString("LogLevel");
-	if (level.empty())
-		level = "default";
-
-	for (auto it = modes.cbegin(); it != modes.cend(); it++)
-		logLevel->add(_(it->c_str()), *it, level == *it);
-
-	s->addWithLabel(_("LOG LEVEL"), logLevel);
-	s->addSaveFunc([this, logLevel]
-	{
-		if (Settings::getInstance()->setString("LogLevel", logLevel->getSelected() == "default" ? "" : logLevel->getSelected()))
-		{
-			Log::init();
-		}
-	});
-
-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::SUPPORTFILE))
-	{
-		// support
-		s->addEntry(_("CREATE A SUPPORT FILE"), true, [window] 
-		{
-			window->pushGui(new GuiMsgBox(window, _("CREATE A SUPPORT FILE? THIS INCLUDES ALL DATA IN YOUR SYSTEM FOLDER."), _("YES"),
-				[window] 
-				{
-					if (ApiSystem::getInstance()->generateSupportFile())
-						window->pushGui(new GuiMsgBox(window, _("SUPPORT FILE CREATED IN SAVES FOLDER"), _("OK")));
-					else
-						window->pushGui(new GuiMsgBox(window, _("SUPPORT FILE CREATION FAILED"), _("OK")));				
-				}, 
-				_("NO"), nullptr));
-		});
-	}
-
-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::DISKFORMAT))
-		s->addEntry(_("FORMAT A DISK"), true, [this] { openFormatDriveSettings(); });
-	
-	s->addWithDescription(_("CLEAN GAMELISTS & REMOVE UNUSED MEDIA"), _("Remove unused entries, and clean references to missing medias."), nullptr, [this, s]
-	{
-		mWindow->pushGui(new GuiMsgBox(mWindow, _("ARE YOU SURE?"), _("YES"), [&]
-		{
-			int idx = 0;
-			for (auto system : SystemData::sSystemVector)
-			{
-				mWindow->renderSplashScreen(_("Cleaning") + ": " + system->getFullName(), (float)idx / (float)SystemData::sSystemVector.size());
-				cleanupGamelist(system);
-				idx++;
-			}
-
-			mWindow->closeSplashScreen();
-		}, _("NO"), nullptr));
-	});
-
-	s->addWithDescription(_("RESET GAMELISTS USAGE DATA"), _("Reset values of GameTime, PlayCount and LastPlayed metadata."), nullptr, [this, s]
-		{
-			mWindow->pushGui(new GuiMsgBox(mWindow, _("ARE YOU SURE?"), _("YES"), [&]
-				{
-					int idx = 0;
-					for (auto system : SystemData::sSystemVector)
-					{
-						mWindow->renderSplashScreen(_("Cleaning") + ": " + system->getFullName(), (float)idx / (float)SystemData::sSystemVector.size());
-						resetGamelistUsageData(system);
-						idx++;
-					}
-
-					mWindow->closeSplashScreen();
-
-					ViewController::reloadAllGames(mWindow, false);
-				}, _("NO"), nullptr));
-		});
-
-	s->addWithDescription(_("RESET FILE EXTENSIONS"), _("Reset customized file extensions filters to default."), nullptr, [this, s]
-	//s->addEntry(_("RESET FILE EXTENSIONS"), false, [this, s]
-	{
-		for (auto system : SystemData::sSystemVector)
-			Settings::getInstance()->setString(system->getName() + ".HiddenExt", "");
-
-		Settings::getInstance()->saveFile();
-		ViewController::reloadAllGames(mWindow, false);
-	});
-
-	s->addEntry(_("REDETECT ALL GAMES' LANG/REGION"), false, [this]
-	{
-		Window* window = mWindow;
-		window->pushGui(new GuiLoading<int>(window, _("PLEASE WAIT"), [](auto gui)
-		{
-			for (auto system : SystemData::sSystemVector)
-			{
-				if (system->isCollection() || !system->isGameSystem())
-					continue;
-
-				for (auto game : system->getRootFolder()->getFilesRecursive(GAME))
-					game->detectLanguageAndRegion(true);
-			}
-
-			return 0;
-		}));
-	});
-
-	s->addEntry(_("FIND ALL GAMES WITH NETPLAY/ACHIEVEMENTS"), false, [this] { ThreadedHasher::start(mWindow, ThreadedHasher::HASH_ALL, true); });
-
-	s->addEntry(_("CLEAR CACHES"), true, [this, s]
-		{
-			auto rootPath = Utils::FileSystem::getGenericPath(Paths::getUserEmulationStationPath());
-
-			Utils::FileSystem::deleteDirectoryFiles(rootPath + "/tmp/");
-			Utils::FileSystem::deleteDirectoryFiles(Utils::FileSystem::getTempPath());
-			Utils::FileSystem::deleteDirectoryFiles(Utils::FileSystem::getPdfTempPath());
-
-			ViewController::reloadAllGames(mWindow, false);
-		});
-
-	s->addGroup(_("DISPLAY SETTINGS"));
-
-	auto menuFontScale = std::make_shared< OptionListComponent<std::string> >(mWindow, _("MENU FONT SCALE"), false);
-	menuFontScale->addRange({ { _("AUTO"), "" },{ "100%", "1.0" },{ "110%", "1.1" },{ "125%", "1.25" },{ "133%", "1.31" },{ "150%", "1.5" },{ "175%", "1.75" },{ "200%", "2" },{ "75%", "0.75" } ,{ "50%", "0.5" } },
-		Settings::getInstance()->getString("MenuFontScale"));
-	s->addWithLabel(_("MENU FONT SCALE"), menuFontScale);
-	s->addSaveFunc([s, menuFontScale] { if (Settings::getInstance()->setString("MenuFontScale", menuFontScale->getSelected())) s->setVariable("reboot", true); });
-
-	auto fontScale = std::make_shared< OptionListComponent<std::string> >(mWindow, _("FONT SCALE"), false);
-	fontScale->addRange({ { _("AUTO"), "" },{ "100%", "1.0" },{ "110%", "1.1" },{ "125%", "1.25" },{ "133%", "1.31" },{ "150%", "1.5" },{ "175%", "1.75" },{ "200%", "2" },{ "75%", "0.75" } ,{ "50%", "0.5" } },
-		Settings::getInstance()->getString("FontScale"));
-	s->addWithLabel(_("THEME FONT SCALE"), fontScale);
-	s->addSaveFunc([s, fontScale] { if (Settings::getInstance()->setString("FontScale", fontScale->getSelected())) s->setVariable("reboot", true); });
-
-	auto fullScreenMenus = std::make_shared< OptionListComponent<std::string> >(mWindow, _("FULL SCREEN MENUS"), false);
-	fullScreenMenus->addRange({ { _("AUTO"), "" },{ "YES", "true" },{ "NO", "false" } }, Settings::getInstance()->getString("FullScreenMenu"));
-	s->addWithLabel(_("FULL SCREEN MENUS"), fullScreenMenus);
-	s->addSaveFunc([s, fullScreenMenus] { if (Settings::getInstance()->setString("FullScreenMenu", fullScreenMenus->getSelected())) s->setVariable("reboot", true); });
-
-	auto isSmallScreen = std::make_shared< OptionListComponent<std::string> >(mWindow, _("FORCE SMALL SCREEN THEMING"), false);
-	isSmallScreen->addRange({ { _("AUTO"), "" },{ "YES", "true" },{ "NO", "false" } }, Settings::getInstance()->getString("ForceSmallScreen"));
-	s->addWithLabel(_("FORCE SMALL SCREEN THEMING"), isSmallScreen);
-	s->addSaveFunc([s, isSmallScreen] { if (Settings::getInstance()->setString("ForceSmallScreen", isSmallScreen->getSelected())) s->setVariable("reboot", true); });
-
-
-
-	s->addGroup(_("DATA MANAGEMENT"));
-
-	// ExcludeMultiDiskContent
-	auto excludeMultiDiskContent = std::make_shared<SwitchComponent>(mWindow);
-	excludeMultiDiskContent->setState(Settings::getInstance()->getBool("RemoveMultiDiskContent"));
-	s->addWithLabel(_("IGNORE MULTI-FILE DISK CONTENT (CUE/GDI/CCD/M3U)"), excludeMultiDiskContent);
-	s->addSaveFunc([excludeMultiDiskContent] { Settings::getInstance()->setBool("RemoveMultiDiskContent", excludeMultiDiskContent->getState()); });
-
-	// enable filters (ForceDisableFilters)
-	auto enable_filter = std::make_shared<SwitchComponent>(mWindow);
-	enable_filter->setState(!Settings::getInstance()->getBool("ForceDisableFilters"));
-	s->addWithDescription(_("ENABLE GAME FILTERING"), _("Whether to show or hide game filtering related settings in the view options."), enable_filter);
-	s->addSaveFunc([this, enable_filter]
-	{
-		Settings::getInstance()->setBool("ForceDisableFilters", !enable_filter->getState());
-	});
-
-	// gamelist saving
-	auto save_gamelists = std::make_shared<SwitchComponent>(mWindow);
-	save_gamelists->setState(Settings::getInstance()->getBool("SaveGamelistsOnExit"));
-	s->addWithLabel(_("SAVE METADATA ON EXIT"), save_gamelists);
-	s->addSaveFunc([save_gamelists] { Settings::getInstance()->setBool("SaveGamelistsOnExit", save_gamelists->getState()); });
-
-	// gamelist
-	auto parse_gamelists = std::make_shared<SwitchComponent>(mWindow);
-	parse_gamelists->setState(Settings::getInstance()->getBool("ParseGamelistOnly"));
-	s->addWithDescription(_("PARSE GAMELISTS ONLY"), _("Debug tool: Don't check if the ROMs actually exist. Can cause problems!"), parse_gamelists);
-	s->addSaveFunc([parse_gamelists] { Settings::getInstance()->setBool("ParseGamelistOnly", parse_gamelists->getState()); });
-
-	// Local Art
-	auto local_art = std::make_shared<SwitchComponent>(mWindow);
-	local_art->setState(Settings::getInstance()->getBool("LocalArt"));
-	s->addWithDescription(_("SEARCH FOR LOCAL ART"), _("If no image is specified in the gamelist, try to find media with the same filename to use."), local_art);
-	s->addSaveFunc([local_art] { Settings::getInstance()->setBool("LocalArt", local_art->getState()); });
-
-	s->addGroup(_("USER INTERFACE"));
-
-	// carousel transition option
-	auto move_carousel = std::make_shared<SwitchComponent>(mWindow);
-	move_carousel->setState(Settings::getInstance()->getBool("MoveCarousel"));
-	s->addWithLabel(_("CAROUSEL TRANSITIONS"), move_carousel);
-	s->addSaveFunc([move_carousel] { Settings::getInstance()->setBool("MoveCarousel", move_carousel->getState()); });
-
-	// quick system select (left/right in game list view)
-	auto quick_sys_select = std::make_shared<SwitchComponent>(mWindow);
-	quick_sys_select->setState(Settings::getInstance()->getBool("QuickSystemSelect"));
-	s->addWithLabel(_("QUICK SYSTEM SELECT"), quick_sys_select);
-	s->addSaveFunc([quick_sys_select] { Settings::getInstance()->setBool("QuickSystemSelect", quick_sys_select->getState()); });
-
-	// quick jump next letter (R2/L2 in game list view)
-	auto quick_jump_letter = std::make_shared<SwitchComponent>(mWindow);
-	quick_jump_letter->setState(Settings::getInstance()->getBool("QuickJumpLetter"));
-	s->addWithLabel(_("QUICK JUMP LETTER"), quick_jump_letter);
-	s->addSaveFunc([quick_jump_letter] { Settings::getInstance()->setBool("QuickJumpLetter", quick_jump_letter->getState()); });
-
-	// Enable OSK (On-Screen-Keyboard)
-	auto osk_enable = std::make_shared<SwitchComponent>(mWindow);
-	osk_enable->setState(Settings::getInstance()->getBool("UseOSK"));
-	s->addWithLabel(_("ON-SCREEN KEYBOARD"), osk_enable);
-	s->addSaveFunc([osk_enable] { Settings::getInstance()->setBool("UseOSK", osk_enable->getState()); });
-	
-#if defined(_WIN32) || defined(X86) || defined(X86_64)
-	// Hide EmulationStation Window when running a game ( windows only )
-	auto hideWindowScreen = std::make_shared<SwitchComponent>(mWindow);
-	hideWindowScreen->setState(Settings::getInstance()->getBool("HideWindow"));
-	s->addWithLabel(_("HIDE EMULATIONSTATION WHEN RUNNING A GAME"), hideWindowScreen);
-	s->addSaveFunc([hideWindowScreen] { Settings::getInstance()->setBool("HideWindow", hideWindowScreen->getState()); });
-#endif
-	
-#if defined(WIN32) && !defined(_DEBUG)
-	// full exit
-	auto fullExitMenu = std::make_shared<SwitchComponent>(mWindow);
-	fullExitMenu->setState(!Settings::getInstance()->getBool("ShowOnlyExit"));
-	s->addWithLabel(_("COMPLETE QUIT MENU"), fullExitMenu);
-	s->addSaveFunc([fullExitMenu] { Settings::getInstance()->setBool("ShowOnlyExit", !fullExitMenu->getState()); });
-#endif
-
-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::GAMESETTINGS))
-	{
-		auto retroarchRgui = std::make_shared< OptionListComponent<std::string> >(mWindow, _("RETROARCH MENU DRIVER"), false);
-		retroarchRgui->addRange({ { _("AUTO"), "" },{ "rgui", "rgui" },{ "xmb", "xmb" },{ "ozone", "ozone" },{ "glui", "glui" } }, SystemConf::getInstance()->get("global.retroarch.menu_driver"));
-		s->addWithLabel(_("RETROARCH MENU DRIVER"), retroarchRgui);
-		s->addSaveFunc([retroarchRgui] { SystemConf::getInstance()->set("global.retroarch.menu_driver", retroarchRgui->getSelected()); });
-	}
-#if !defined(ROCKNIX)
-	auto invertJoy = std::make_shared<SwitchComponent>(mWindow);
-	invertJoy->setState(Settings::getInstance()->getBool("InvertButtons"));
-	s->addWithDescription(_("SWITCH CONFIRM & CANCEL BUTTONS IN EMULATIONSTATION"), _("Switches the South and East buttons' functionality"), invertJoy);
-	s->addSaveFunc([this, s, invertJoy]
-	{
-		if (Settings::getInstance()->setBool("InvertButtons", invertJoy->getState()))
-		{
-			InputConfig::AssignActionButtons();
-			s->setVariable("reloadAll", true);
-		}
-	});
-
-	auto invertLongPress = std::make_shared<SwitchComponent>(mWindow);
-	invertLongPress->setState(Settings::getInstance()->getBool("GameOptionsAtNorth"));
-	s->addWithDescription(_("ACCESS GAME OPTIONS WITH NORTH BUTTON"), _("Switches to short-press North for Savestates & long-press South button for Game Options"), invertLongPress);
-	s->addSaveFunc([this, s, invertLongPress]
-	{
-		if (Settings::getInstance()->setBool("GameOptionsAtNorth", invertLongPress->getState()))
-			s->setVariable("reloadAll", true);
-	});
-#endif
-	auto firstJoystickOnly = std::make_shared<SwitchComponent>(mWindow);
-	firstJoystickOnly->setState(Settings::getInstance()->getBool("FirstJoystickOnly"));
-	s->addWithLabel(_("CONTROL EMULATIONSTATION WITH FIRST JOYSTICK ONLY"), firstJoystickOnly);
-	s->addSaveFunc([this, firstJoystickOnly] { Settings::getInstance()->setBool("FirstJoystickOnly", firstJoystickOnly->getState()); });
-
-  // Keep default behavior, but make it configurable
-  s->addSwitch(_("RIGHT ANALOG STICK CHANGES VOLUME"),
-             _("Move the right stick up/down to raise or lower the audio volume."),
-             "RightStickVolume", true, nullptr);
-
-//#if !defined(WIN32)
-	{
-	  auto gun_mt = std::make_shared<SliderComponent>(mWindow, 0.f, 10.f, 0.1f, "%");
-	  gun_mt->setValue(Settings::getInstance()->getFloat("GunMoveTolerence"));
-	  s->addWithLabel(_("GUN MOVE TOLERENCE"), gun_mt);
-	  s->addSaveFunc([gun_mt] {
-	    Settings::getInstance()->setFloat("GunMoveTolerence", gun_mt->getValue());
-	  });
-	}
-//#endif
-
-#if defined(BATOCERA) || defined(ROCKNIX)
-	// PS3 controller enable
-	auto enable_ps3 = std::make_shared<SwitchComponent>(mWindow);
-	enable_ps3->setState(SystemConf::getInstance()->getBool("controllers.ps3.enabled"));
-	s->addWithDescription(_("ENABLE PS3 CONTROLLER SUPPORT"), _("Might have negative impact on security."), enable_ps3);
-	s->addSaveFunc([enable_ps3] {
-		bool ps3Enabled = enable_ps3->getState();
-		if (ps3Enabled != SystemConf::getInstance()->getBool("controllers.ps3.enabled"))
-		{
-			SystemConf::getInstance()->setBool("controllers.ps3.enabled", ps3Enabled);
-			SystemConf::getInstance()->saveSystemConf();
-			if(SystemConf::getInstance()->getBool("controllers.bluetooth.enabled"))
-				ApiSystem::getInstance()->enableBluetooth();
-		}
-	});
-#endif
-
-#if defined(WIN32)
-
-	auto hidJoysticks = std::make_shared<SwitchComponent>(mWindow);
-	hidJoysticks->setState(Settings::getInstance()->getBool("HidJoysticks"));
-	s->addWithLabel(_("ENABLE HID JOYSTICK DRIVERS"), hidJoysticks);
-	s->addSaveFunc([this, hidJoysticks] { Settings::getInstance()->setBool("HidJoysticks", hidJoysticks->getState()); });
-	
-	// Network Indicator
-	auto networkIndicator = std::make_shared<SwitchComponent>(mWindow);
-	networkIndicator->setState(Settings::getInstance()->getBool("ShowNetworkIndicator"));
-	s->addWithLabel(_("SHOW NETWORK INDICATOR"), networkIndicator);
-	s->addSaveFunc([networkIndicator] { Settings::getInstance()->setBool("ShowNetworkIndicator", networkIndicator->getState()); });
-#endif
-
-	s->addGroup(_("OPTIMIZATIONS"));
-
-	// preload UI
-	auto preloadUI = std::make_shared<SwitchComponent>(mWindow);
-	preloadUI->setState(Settings::getInstance()->getBool("PreloadUI"));
-	s->addWithDescription(_("PRELOAD UI ELEMENTS ON BOOT"), _("Reduces lag when entering gamelists from the system menu, increases boot time"), preloadUI);
-	s->addSaveFunc([preloadUI] { Settings::getInstance()->setBool("PreloadUI", preloadUI->getState()); });
-
-	// preload Medias
-	auto preloadMedias = std::make_shared<SwitchComponent>(mWindow);
-	preloadMedias->setState(Settings::getInstance()->getBool("PreloadMedias"));
-	s->addWithDescription(_("PRELOAD METADATA MEDIA ON BOOT"), _("Reduces lag when scrolling through a fully scraped gamelist, increases boot time"), preloadMedias);
-	s->addSaveFunc([preloadMedias] { Settings::getInstance()->setBool("PreloadMedias", preloadMedias->getState()); });
-	
-	// threaded loading
-	auto threadedLoading = std::make_shared<SwitchComponent>(mWindow);
-	threadedLoading->setState(Settings::getInstance()->getBool("ThreadedLoading"));
-	s->addWithLabel(_("THREADED LOADING"), threadedLoading);
-	s->addSaveFunc([threadedLoading] { Settings::getInstance()->setBool("ThreadedLoading", threadedLoading->getState()); });
-
-	// threaded loading
-	auto asyncImages = std::make_shared<SwitchComponent>(mWindow);
-	asyncImages->setState(Settings::getInstance()->getBool("AsyncImages"));
-	s->addWithLabel(_("ASYNC IMAGE LOADING"), asyncImages);
-	s->addSaveFunc([asyncImages] { Settings::getInstance()->setBool("AsyncImages", asyncImages->getState()); });
-
-	// optimizeVram
-	auto optimizeVram = std::make_shared<SwitchComponent>(mWindow);
-	optimizeVram->setState(Settings::getInstance()->getBool("OptimizeVRAM"));
-	s->addWithLabel(_("OPTIMIZE IMAGES VRAM USE"), optimizeVram);
-	s->addSaveFunc([optimizeVram] { Settings::getInstance()->setBool("OptimizeVRAM", optimizeVram->getState()); });
-
-	// optimizeVideo
-	auto optimizeVideo = std::make_shared<SwitchComponent>(mWindow);
-	optimizeVideo->setState(Settings::getInstance()->getBool("OptimizeVideo"));
-	s->addWithLabel(_("OPTIMIZE VIDEO VRAM USAGE"), optimizeVideo);
-	s->addSaveFunc([optimizeVideo] { Settings::getInstance()->setBool("OptimizeVideo", optimizeVideo->getState()); });
-
-	s->addSwitch(_("USE FILESYSTEM CACHE"), "UseFileCache", true, [s] { Utils::FileSystem::FileSystemCache::reset(); });
-
-	s->onFinalize([s, window]
-	{					
-		if (s->getVariable("reboot"))
-			window->displayNotificationMessage(_U("\uF011  ") + _("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
-
-		if (s->getVariable("reloadAll"))
-		{
-			ViewController::get()->reloadAll(window);
-			window->closeSplashScreen();
-		}
-	});
-
-	mWindow->pushGui(s);
 }
 
 void GuiMenu::openUpdatesSettings(bool selectTorrentService)
@@ -2395,7 +1768,7 @@ void GuiMenu::openSystemSettings()
 		});
 	}
 
-	s->addEntry(_("ZRAM SWAP"), true, [this] { openZramSettings(); });
+	addConfigMenuRow(window, s, _("ZRAM SWAP"), "zram");
 
 #if defined(SM6115)
 	// Add option to set gpu max clock speed
@@ -3283,7 +2656,7 @@ void GuiMenu::openSystemSettings()
 	
 	// Developer options
 	if (isFullUI) {
-		s->addEntry(_("FRONTEND DEVELOPER OPTIONS"), true, [this] { openDeveloperSettings(); });
+		addConfigMenuRow(window, s, _("FRONTEND DEVELOPER OPTIONS"), "developer");
 
 		// Security
 		s->addEntry(_("SECURITY"), true, [this, s]
@@ -3300,7 +2673,7 @@ void GuiMenu::openSystemSettings()
 			mWindow->pushGui(securityGui);
 		});
 
-		s->addEntry(_("SYSTEM MANAGEMENT AND RESET"), true, [this] { openResetOptions(); });
+		addConfigMenuRow(window, s, _("SYSTEM MANAGEMENT AND RESET"), "reset");
 	}
 
 	auto pthis = this;
@@ -5516,130 +4889,6 @@ void GuiMenu::openUISettings()
 		}
 	});
 
-	mWindow->pushGui(s);
-}
-
-void GuiMenu::openSoundSettings()
-{
-	auto s = new GuiSettings(mWindow, _("SOUND SETTINGS").c_str());
-
-	if (VolumeControl::getInstance()->isAvailable())
-	{
-		s->addGroup(_("VOLUME"));
-
-		// volume
-		auto volume = std::make_shared<SliderComponent>(mWindow, 0.f, 100.f, 1.f, "%");
-		volume->setValue((float)VolumeControl::getInstance()->getVolume());
-		volume->setOnValueChanged([](const float &newVal) { VolumeControl::getInstance()->setVolume((int)Math::round(newVal)); });
-		s->addWithLabel(_("SYSTEM VOLUME"), volume);
-		s->addSaveFunc([this, volume]
-		{
-			VolumeControl::getInstance()->setVolume((int)Math::round(volume->getValue()));
-#if !WIN32
-			SystemConf::getInstance()->set("audio.volume", std::to_string((int)round(volume->getValue())));
-#endif
-		});
-
-
-		// Music Volume
-		auto musicVolume = std::make_shared<SliderComponent>(mWindow, 0.f, 100.f, 1.f, "%");
-		musicVolume->setValue(Settings::getInstance()->getInt("MusicVolume"));
-		musicVolume->setOnValueChanged([](const float &newVal) { Settings::getInstance()->setInt("MusicVolume", (int)round(newVal)); });
-		s->addWithLabel(_("MUSIC VOLUME"), musicVolume);
-
-		s->addSwitch(_("SHOW OVERLAY WHEN VOLUME CHANGES"), "VolumePopup", true);
-	}
-
-	s->addGroup(_("MUSIC"));
-
-	s->addSwitch(_("FRONTEND MUSIC"), "audio.bgmusic", true, []
-	{
-		if (Settings::getInstance()->getBool("audio.bgmusic"))
-			AudioManager::getInstance()->playRandomMusic();
-		else
-			AudioManager::getInstance()->stopMusic();
-	});
-	
-	s->addSwitch(_("DISPLAY SONG TITLES"), "audio.display_titles", true);
- 
-	// how long to display the song titles?
-	auto titles_time = std::make_shared<SliderComponent>(mWindow, 2.f, 120.f, 2.f, "s");
-	titles_time->setValue(Settings::getInstance()->getInt("audio.display_titles_time"));
-	s->addWithLabel(_("SONG TITLE DISPLAY DURATION"), titles_time);
-	s->addSaveFunc([titles_time] {
-		Settings::getInstance()->setInt("audio.display_titles_time", (int)Math::round(titles_time->getValue()));
-	});
-
-	s->addSwitch(_("ONLY PLAY SYSTEM-SPECIFIC MUSIC FOLDER"), "audio.persystem", true, [] { AudioManager::getInstance()->changePlaylist(ViewController::get()->getState().getSystem()->getTheme(), true); } );
-	s->addSwitch(_("PLAY SYSTEM-SPECIFIC MUSIC"), "audio.thememusics", true, [] { AudioManager::getInstance()->changePlaylist(ViewController::get()->getState().getSystem()->getTheme(), true); });	
-	s->addSwitch(_("LOWER MUSIC WHEN PLAYING VIDEO"), "VideoLowersMusic", true);
-
-
-    auto favoriteSwitch = std::make_shared<SwitchComponent>(mWindow);
-    std::string favoritesFile = FavoriteMusicManager::getFavoriteMusicFilePath();
-    bool hasFavorites = false;
-    if (Utils::FileSystem::exists(favoritesFile))
-    {
-        auto favorites = FavoriteMusicManager::loadFavoriteSongs(favoritesFile);
-        hasFavorites = !favorites.empty();
-    }
-    bool shouldUseFavorites = Settings::getInstance()->getBool("audio.useFavoriteMusic") && hasFavorites;
-    if (Settings::getInstance()->getBool("audio.useFavoriteMusic") && !hasFavorites)
-    {
-        Settings::getInstance()->setBool("audio.useFavoriteMusic", false);
-        Settings::getInstance()->saveFile();
-    }
-    favoriteSwitch->setState(shouldUseFavorites);
-    s->addWithDescription(_("PLAY ONLY SONGS FROM YOUR FAVORITES PLAYLIST"), "", favoriteSwitch, nullptr);
-    s->addSaveFunc([favoriteSwitch, hasFavorites]() 
-    {
-        bool useFavorite = favoriteSwitch->getState();
-        if (useFavorite && !hasFavorites)
-        {
-            useFavorite = false;
-        }
-        Settings::getInstance()->setBool("audio.useFavoriteMusic", useFavorite);
-        Settings::getInstance()->saveFile();
-        AudioManager::getInstance()->playRandomMusic(useFavorite);
-    });
-
-    s->addEntry(_("SELECTION OF FAVORITE SONGS"), true, [this] {
-        GuiFavoriteMusicSelector::openSelectFavoriteSongs(mWindow, false, true);
-    });
-
-	s->addGroup(_("SOUNDS"));
-
-	s->addSwitch(_("ENABLE NAVIGATION SOUNDS"), "EnableSounds", true, []
-	{
-		if (Settings::getInstance()->getBool("EnableSounds") && PowerSaver::getMode() == PowerSaver::INSTANT)
-		{
-			Settings::getInstance()->setPowerSaverMode("default");
-			PowerSaver::init();
-		}
-	});
-
-	auto batteryWarning = std::make_shared<SwitchComponent>(mWindow);
-	bool batteryWarningEnabled = SystemConf::getInstance()->get("system.battery.warning") == "1";
-	batteryWarning->setState(batteryWarningEnabled);
-	s->addWithLabel(_("ENABLE AUDIBLE BATTERY WARNING"), batteryWarning);
-	s->addSaveFunc([batteryWarning] {
-		bool batteryWarningEnabled = batteryWarning->getState();
-		SystemConf::getInstance()->set("system.battery.warning", batteryWarningEnabled ? "1" : "0");
-	});
-
-	auto batteryWarningThreshold = std::make_shared<SliderComponent>(mWindow, 0.f, 50.f, 1.f, "%");
-	if (SystemConf::getInstance()->get("system.battery.warning_threshold").length() == 0) {
-		SystemConf::getInstance()->set("system.battery.warning_threshold", "25");
-	}
-	float batteryWarningThresholdValue = (float)atoi(SystemConf::getInstance()->get("system.battery.warning_threshold").c_str());
-	batteryWarningThreshold->setValue(batteryWarningThresholdValue);
-	s->addWithLabel(_("BATTERY WARNING THRESHOLD"), batteryWarningThreshold);
-	s->addSaveFunc([batteryWarningThreshold] {
-		SystemConf::getInstance()->set("system.battery.warning_threshold", std::to_string((int)round(batteryWarningThreshold->getValue())));
-	});
-
-	s->addSwitch(_("ENABLE VIDEO PREVIEW AUDIO"), "VideoAudio", true);
-	
 	mWindow->pushGui(s);
 }
 
